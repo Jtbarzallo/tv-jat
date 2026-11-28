@@ -9,6 +9,9 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 
 /**
  * TikTok dentro de JTV Video: la página web de TikTok (versión de computadora, que se ve bien en la pantalla
@@ -31,6 +34,11 @@ object TikTok {
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
         settings.setSupportMultipleWindows(false)
+        // que Google no reciba el aviso "X-Requested-With" (delata que es una ventana dentro de una app)
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+                WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+        } catch (e: Throwable) {}
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         webChromeClient = WebChromeClient()
@@ -38,12 +46,25 @@ object TikTok {
             // TikTok intenta abrir su app (intent://, snssdk://…): eso no existe en el carro; se queda en la web
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val s = r.url.scheme ?: return true
+                if ((r.url.host ?: "").contains("accounts.google.")) avisoGoogle(c)
                 return s != "http" && s != "https"
             }
         }
         isFocusable = true
         isFocusableInTouchMode = true
         loadUrl(inicio)
+    }
+
+    /**
+     * Google bloquea "Continuar con Google" dentro de apps ("No puedes acceder · navegador no seguro") aunque
+     * la app se presente como Chrome. Se avisa que entre con teléfono o correo.
+     */
+    private var ultimoAviso = 0L
+    private fun avisoGoogle(c: Context) {
+        val ahora = System.currentTimeMillis()
+        if (ahora - ultimoAviso < 8000) return
+        ultimoAviso = ahora
+        Toast.makeText(c, "Google no deja entrar desde aquí.\nVuelve atrás y usa: Teléfono / correo / nombre de usuario", Toast.LENGTH_LONG).show()
     }
 
     /** Video siguiente (abajo = true) o anterior: como la flecha del teclado; si la página no se mueve, se desliza. */

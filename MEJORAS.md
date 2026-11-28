@@ -291,3 +291,9 @@
   y el aviso X-Requested-With) y no deja terminar el inicio de sesión → v1.33 (JTV YouTube): la ventana se presenta
   como Chrome normal (quita esas marcas; librería androidx.webkit 1.12.1 para quitar el aviso). Vale para el celular y
   el carro (misma sesión). Respaldo: sin datos nuevos.
+- 2026-11-28: Jorge (captura en "Iniciar sesión de TikTok"): al entrar con Google sale "No puedes acceder · Es posible
+  que no sean seguros este navegador o la app". Causa: Google bloquea "Continuar con Google" dentro de ventanas de apps
+  (aunque JTV Video ya se presentaba como Chrome de computadora) → v1.34 (JTV Video): se quita el aviso X-Requested-With
+  (androidx.webkit 1.12.1) y, si se abre la página de Google, sale un aviso: "Google no deja entrar desde aquí. Vuelve
+  atrás y usa: Teléfono / correo / nombre de usuario". Forma segura: entrar a TikTok con teléfono o correo + código.
+  Respaldo: sin datos nuevos.
