@@ -298,3 +298,4 @@
   atrás y usa: Teléfono / correo / nombre de usuario". Forma segura: entrar a TikTok con teléfono o correo + código.
   Respaldo: sin datos nuevos.
 - [x] 2026-11-30: pedido de Jorge: firma de autor **JanOceans** (olas verdes, "Jan" en verde) con "JAT – Jorge Andrés Toledo · Cuenca, Ecuador · mes y año de desarrollo" al pie de la pantalla. Fija abajo en la pantalla principal (Nov 2026).
+- [x] 2026-11-30: pedido de Jorge: la firma JanOceans va dentro de una tarjeta blanca (letra oscura, "Jan" en verde), también en las apps de fondo oscuro.
