@@ -450,7 +450,7 @@ class MainActivity : Activity() {
         }
         raiz.addView(lista, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(2) })
 
-        setContentView(raiz)
+        Firma.poner(this, raiz, Jtv.FONDO, Color.WHITE)
         Jtv.aparecer(cabecera)
     }
 
