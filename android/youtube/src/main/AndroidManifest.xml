@@ -16,7 +16,7 @@
     </queries>
 
     <application
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/jat_sello"
         android:label="JTV YouTube"
         android:usesCleartextTraffic="false"
         android:theme="@style/Jtv">

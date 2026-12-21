@@ -24,7 +24,7 @@
     </queries>
 
     <application
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/jat_sello"
         android:label="JTV Video"
         android:usesCleartextTraffic="true"
         android:theme="@style/Jtv">
