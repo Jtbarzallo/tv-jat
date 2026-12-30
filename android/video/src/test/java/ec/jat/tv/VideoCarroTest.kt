@@ -65,12 +65,13 @@ class VideoCarroTest {
 
     private fun pasar(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun hastaQueFalle(t: VideoCarro) {
-        repeat(300) { if (t.player.playerError != null) return; Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle() }
-        fail("el canal roto no dio error")
+        repeat(300) { if (t.player.playerError != null) return; Thread.sleep(10); pasar(20) }
+        fail("el canal roto no dio error: estado ${t.player.playbackState}, i=${t.player.currentMediaItemIndex}, " + t.diagnostico())
     }
 
     @Test fun losFavoritosCaidosNoSeEsconden() {
         val t = armar(5, caidos = listOf(0, 1, 3, 4), ultimo = 2)       // antes: solo quedaba 1 para escoger
+        println("PRUEBA lista=" + M3u.leer(Datos.textoLista(t.ctx)!!).map { it.url } + " fav=" + Datos.favoritos(t.ctx))
         assertEquals(5, t.canales().size)
         println("PRUEBA favoritos en el carro con 4 de 5 marcados: ${t.canales().size}")
     }
