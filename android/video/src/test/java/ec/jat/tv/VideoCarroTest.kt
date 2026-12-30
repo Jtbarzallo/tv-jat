@@ -71,7 +71,6 @@ class VideoCarroTest {
 
     @Test fun losFavoritosCaidosNoSeEsconden() {
         val t = armar(5, caidos = listOf(0, 1, 3, 4), ultimo = 2)       // antes: solo quedaba 1 para escoger
-        println("PRUEBA lista=" + M3u.leer(Datos.textoLista(t.ctx)!!).map { it.url } + " fav=" + Datos.favoritos(t.ctx))
         assertEquals(5, t.canales().size)
         println("PRUEBA favoritos en el carro con 4 de 5 marcados: ${t.canales().size}")
     }

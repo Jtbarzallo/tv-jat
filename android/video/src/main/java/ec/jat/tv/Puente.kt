@@ -32,7 +32,7 @@ object Puente {
         return b
     }
 
-    fun olvidar() { estadoHora = 0 }
+    fun olvidar() { estadoHora = -10_000 }
     fun hayTvJat(ctx: Context) = llamar(ctx, "estado") != null
 }
 
