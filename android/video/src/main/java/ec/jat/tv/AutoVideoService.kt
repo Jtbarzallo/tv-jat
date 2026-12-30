@@ -766,7 +766,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         main.removeCallbacks(aDirecto)
         pres = null; vd = null; vista = null; titulo = null; aviso = null
         capa = null; panel = null; panelLista = null; panelScroll = null; panelTitulo = null; raizVista = null
-        chipCanales = null; chipPelis = null; btnPausa = null; btnAnt = null; btnSig = null; lblAnt = null; lblSig = null
+        chipCanales = null; chipPelis = null; chipTikTok = null; btnPausa = null; btnAnt = null; btnSig = null; lblAnt = null; lblSig = null
         infoNombre = null; infoSub = null; infoTiempo = null; infoVivo = null; infoCalidad = null; barra = null; estrella = null
         filasLogo.clear(); filaMarcada = null; filasAccion.clear(); cursor = -1
         panelVisible = false
@@ -820,6 +820,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     private var panelTitulo: TextView? = null
     private var chipCanales: TextView? = null
     private var chipPelis: TextView? = null
+    private var chipTikTok: TextView? = null
     private var btnPausa: ImageView? = null
     private var btnAnt: ImageView? = null
     private var btnSig: ImageView? = null
@@ -977,7 +978,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         val cc = chip(c, "📺 Canales") { panelVista = "canales"; pintarPanel() }
         val cpel = chip(c, "🎬 Películas") { panelVista = if (carpetaSel.isNotEmpty() && modo == Modo.PELICULAS) "carpeta" else "pelis"; pintarPanel() }
         arriba.addView(cc); arriba.addView(cpel)
-        arriba.addView(chip(c, "🎵 TikTok") { abrirTikTok() })
+        arriba.addView(chip(c, "🎵 TikTok") { abrirTikTok() }.also { chipTikTok = it })
         // logo oficial de JTV al centro
         val centroLogo = FrameLayout(c)
         centroLogo.addView(Jtv.logo(c, 28), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 28), Gravity.CENTER))
@@ -1720,6 +1721,8 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
             pn.layoutParams = lp
         }
         val izq = if (listaVisible) r.left + w else 0
+        aviso?.translationX = izq / 2f                    // el aviso va al centro del video, no debajo de la lista
+        chipTikTok?.visibility = if (listaVisible && r.width() - w < dp(pn.context, 560)) View.GONE else View.VISIBLE     // que Voz no salga cortado
         vista?.let { v ->
             val lp = v.layoutParams as FrameLayout.LayoutParams
             lp.setMargins(izq, 0, 0, 0)
