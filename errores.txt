@@ -1,0 +1,106 @@
+VideoCarroTest > siJtvNoContestaNoSePierdeLaLista FAILED
+    java.lang.AssertionError: expected:<5> but was:<4>
+        at org.junit.Assert.fail(Assert.java:89)
+        at org.junit.Assert.failNotEquals(Assert.java:835)
+        at org.junit.Assert.assertEquals(Assert.java:120)
+--
+VideoCarroTest > losFavoritosCaidosNoSeEsconden FAILED
+    java.lang.AssertionError: expected:<5> but was:<4>
+        at org.junit.Assert.fail(Assert.java:89)
+        at org.junit.Assert.failNotEquals(Assert.java:835)
+        at org.junit.Assert.assertEquals(Assert.java:120)
+--
+> Task :video:testReleaseUnitTest FAILED
+
+8 tests completed, 2 failed
+Finished generating test XML results (0.012 secs) into: /home/runner/work/tv-jat/tv-jat/android/video/build/test-results/testReleaseUnitTest
+--
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':video:testReleaseUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/tv-jat/tv-jat/android/video/build/reports/tests/testReleaseUnitTest/index.html
+
+--
+BUILD FAILED in 1m 2s
+27 actionable tasks: 27 executed
+    	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+    	at java.base/java.lang.Thread.run(Thread.java:840)
+
+VideoCarroTest > losFavoritosCaidosNoSeEsconden STANDARD_OUT
+    PRUEBA lista=[file:///no-existe/canal0.m3u8, file:///no-existe/canal1.m3u8, file:///no-existe/canal2.m3u8, file:///no-existe/canal3.m3u8, file:///no-existe/canal4.m3u8] fav=[file:///no-existe/canal0.m3u8, file:///no-existe/canal1.m3u8, file:///no-existe/canal2.m3u8, file:///no-existe/canal3.m3u8]
+
+VideoCarroTest > losFavoritosCaidosNoSeEsconden FAILED
+    java.lang.AssertionError: expected:<5> but was:<4>
+        at org.junit.Assert.fail(Assert.java:89)
+        at org.junit.Assert.failNotEquals(Assert.java:835)
+        at org.junit.Assert.assertEquals(Assert.java:120)
+        at org.junit.Assert.assertEquals(Assert.java:146)
+        at ec.jat.tv.VideoCarroTest.losFavoritosCaidosNoSeEsconden(VideoCarroTest.kt:75)
+
+VideoCarroTest > elCanalEscogidoNoSaltaAOtro STANDARD_ERROR
+    android.os.ServiceManager$ServiceNotFoundException: No service published for: media_metrics
+    	at android.os.ServiceManager.getServiceOrThrow(ServiceManager.java:166)
+    	at android.app.SystemServiceRegistry$129.createService(SystemServiceRegistry.java:1481)
+    	at android.app.SystemServiceRegistry$129.createService(SystemServiceRegistry.java:1476)
+    	at android.app.SystemServiceRegistry$CachedServiceFetcher.getService(SystemServiceRegistry.java:1913)
+    	at android.app.SystemServiceRegistry.getSystemService(SystemServiceRegistry.java:1590)
+    	at android.app.ContextImpl.getSystemService(ContextImpl.java:2120)
+    	at jdk.internal.reflect.GeneratedMethodAccessor3.invoke(Unknown Source)
+    	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+    	at org.robolectric.shadows.ShadowContextImpl$_ContextImpl_$$Reflector5.getSystemService(Unknown Source)
+    	at org.robolectric.shadows.ShadowContextImpl.getSystemService(ShadowContextImpl.java:84)
+    	at android.app.ContextImpl.getSystemService(ContextImpl.java)
+    	at android.content.ContextWrapper.getSystemService(ContextWrapper.java:900)
+    	at androidx.media3.exoplayer.analytics.MediaMetricsListener.create(MediaMetricsListener.java:104)
+    	at androidx.media3.exoplayer.ExoPlayerImpl$Api31.registerMediaMetricsListener(ExoPlayerImpl.java:3406)
+    	at androidx.media3.exoplayer.ExoPlayerImpl.<init>(ExoPlayerImpl.java:354)
+    	at androidx.media3.exoplayer.ExoPlayer$Builder.build(ExoPlayer.java:1353)
+    	at ec.jat.tv.VideoCarro.<init>(AutoVideoService.kt:241)
+    	at ec.jat.tv.VideoCarroTest.armar(VideoCarroTest.kt:62)
+    	at ec.jat.tv.VideoCarroTest.armar$default(VideoCarroTest.kt:55)
+    	at ec.jat.tv.VideoCarroTest.elCanalEscogidoNoSaltaAOtro(VideoCarroTest.kt:91)
+    	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+    	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+    	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+    	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+    	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+    	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+    	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+    	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+    	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+    	at org.robolectric.RobolectricTestRunner$HelperTestRunner$1.evaluate(RobolectricTestRunner.java:489)
+    	at org.robolectric.internal.SandboxTestRunner$2.lambda$evaluate$2(SandboxTestRunner.java:291)
+    	at org.robolectric.internal.bytecode.Sandbox.lambda$runOnMainThread$0(Sandbox.java:104)
+    	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+    	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+    	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+    	at java.base/java.lang.Thread.run(Thread.java:840)
+
+VideoCarroTest > elCanalEscogidoNoSaltaAOtro STANDARD_OUT
+    PRUEBA canal escogido caído: se queda en él
+
+Gradle Test Executor 1 finished executing tests.
+
+> Task :video:testReleaseUnitTest FAILED
+
+8 tests completed, 2 failed
+Finished generating test XML results (0.012 secs) into: /home/runner/work/tv-jat/tv-jat/android/video/build/test-results/testReleaseUnitTest
+Generating HTML test report...
+Finished generating test html results (0.019 secs) into: /home/runner/work/tv-jat/tv-jat/android/video/build/reports/tests/testReleaseUnitTest
+AAPT2 aapt2-8.7.3-12006047-linux Daemon #0: shutdown
+AAPT2 aapt2-8.7.3-12006047-linux Daemon #1: shutdown
+AAPT2 aapt2-8.7.3-12006047-linux Daemon #2: shutdown
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798630809676.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':video:testReleaseUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/tv-jat/tv-jat/android/video/build/reports/tests/testReleaseUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 1m 2s
+27 actionable tasks: 27 executed
