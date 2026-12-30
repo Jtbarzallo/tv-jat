@@ -27,12 +27,12 @@ object Puente {
         val ahora = SystemClock.elapsedRealtime()
         val c = estadoCache
         if (c != null && ahora - estadoHora < 1500) return c
-        val b = llamar(ctx, "estado") ?: Bundle()
+        val b = llamar(ctx, "estado") ?: return c ?: Bundle()     // JTV no contestó: vale lo último que se supo
         estadoCache = b; estadoHora = ahora
         return b
     }
 
-    fun olvidar() { estadoHora = 0 }
+    fun olvidar() { estadoHora = -10_000 }
     fun hayTvJat(ctx: Context) = llamar(ctx, "estado") != null
 }
 
@@ -45,7 +45,7 @@ object Datos {
     fun marcaLista(ctx: Context): Long = Puente.estado(ctx).getLong("marcaLista", 0L)
     fun favoritos(ctx: Context): Set<String> = Puente.estado(ctx).getStringArrayList("favoritos")?.toSet() ?: emptySet()
     fun caidos(ctx: Context): Set<String> = Puente.estado(ctx).getStringArrayList("caidos")?.toSet() ?: emptySet()
-    fun ocultarCaidos(ctx: Context) = Puente.estado(ctx).getBoolean("ocultarCaidos", true)
+    fun quitarCaido(ctx: Context, url: String) { Puente.llamar(ctx, "quitarCaido", url); Puente.olvidar() }
     fun ultimo(ctx: Context): String = Puente.estado(ctx).getString("ultimo") ?: ""
     fun modoPasajero(ctx: Context) = Puente.estado(ctx).getBoolean("modoPasajero", true)
     fun formaImagen(ctx: Context): String = Puente.estado(ctx).getString("formaImagen") ?: "A"

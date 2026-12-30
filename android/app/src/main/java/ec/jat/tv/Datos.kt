@@ -94,6 +94,13 @@ object Datos {
         val arr = try { JSONArray(prefs(ctx).getString("caidos", "[]") ?: "[]") } catch (e: Exception) { JSONArray() }
         return (0 until arr.length()).map { arr.optString(it) }.toSet()
     }
+    /** El canal volvió a funcionar: deja de estar marcado. */
+    fun quitarCaido(ctx: Context, url: String) {
+        val c = caidos(ctx)
+        if (url !in c) return
+        prefs(ctx).edit().putString("caidos", JSONArray((c - url).toList()).toString()).apply()
+        guardarRespaldo(ctx)
+    }
     fun fechaRevision(ctx: Context): String = prefs(ctx).getString("fechaRevision", "") ?: ""
     fun guardarRevision(ctx: Context, caidos: Set<String>) {
         prefs(ctx).edit()

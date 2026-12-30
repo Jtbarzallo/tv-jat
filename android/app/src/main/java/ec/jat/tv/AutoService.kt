@@ -65,17 +65,15 @@ class AutoService : MediaLibraryService() {
     private var cacheMarca = -1L
     private var cache: List<Canal> = emptyList()
 
-    /** Canales de la lista actual, sin los que no funcionan (si están ocultos en la app). */
+    /** Canales de la lista actual (en el carro solo se usan los favoritos, y un favorito nunca se esconde). */
     private fun canales(): List<Canal> {
         val f = File(filesDir, "lista.m3u")
         val marca = if (f.exists()) f.lastModified() xor f.length() else 0L
-        val caidos = Datos.caidos(this)
-        val ocultar = Datos.ocultarCaidos(this)
         if (marca != cacheMarca) {
             cache = Datos.textoLista(this)?.let { M3u.leer(it) } ?: emptyList()
             cacheMarca = marca
         }
-        return if (ocultar) cache.filter { it.url !in caidos } else cache
+        return cache
     }
 
     private fun grupoDe(c: Canal) = c.grupo.ifBlank { "Otros" }

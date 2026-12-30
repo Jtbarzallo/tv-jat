@@ -26,10 +26,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      - name: Pruebas (si algo falla, no se publica)
+        run: |
+          set -o pipefail
+          gradle :video:testReleaseUnitTest --no-daemon -i 2>&1 | tee ../build.log | grep -E "PRUEBA|FAILED|^e: |AssertionError|Exception:|BUILD"
       - name: Compilar
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee -a ../build.log
       - name: Renombrar APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk ../TVJAT.apk
@@ -53,7 +57,7 @@ jobs:
         if: failure()
         working-directory: .
         run: |
-          grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -150 > errores.txt || true
+          grep -E "^e: |FAILED|AssertionError|error:|FAILURE|What went wrong" -A3 build.log | head -150 > errores.txt || true
           tail -80 build.log >> errores.txt || true
           git config user.name "github-actions"
           git config user.email "actions@github.com"

@@ -46,6 +46,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
+    testOptions { unitTests.isIncludeAndroidResources = true }
+
     lint {
         abortOnError = false
         checkReleaseBuilds = false
@@ -62,4 +64,7 @@ dependencies {
     implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.lifecycle:lifecycle-common:2.6.2")
     implementation("androidx.webkit:webkit:1.12.1")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("androidx.car.app:app-testing:1.4.0")
 }
