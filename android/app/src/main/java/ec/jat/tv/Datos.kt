@@ -144,6 +144,34 @@ object Datos {
         guardarRespaldo(ctx)
     }
 
+    // ---------- apagado automático, botones grandes y megas gastados ----------
+    /** Minutos sin tocar nada para apagarse sola (0 = nunca). */
+    fun apagarMin(ctx: Context) = prefs(ctx).getInt("apagarMin", 0)
+    fun setApagarMin(ctx: Context, v: Int) { prefs(ctx).edit().putInt("apagarMin", v).apply(); guardarRespaldo(ctx) }
+    fun grandes(ctx: Context) = prefs(ctx).getBoolean("grandes", true)
+    fun setGrandes(ctx: Context, v: Boolean) { prefs(ctx).edit().putBoolean("grandes", v).apply(); guardarRespaldo(ctx) }
+    fun megas(ctx: Context): String = prefs(ctx).getString("megas", "{}") ?: "{}"
+    @Synchronized fun sumarMegas(ctx: Context, n: Long, plan: Boolean) {
+        if (n > 0) prefs(ctx).edit().putString("megas", Megas.anotar(megas(ctx), Megas.hoy(), n, plan)).apply()     // va en el próximo respaldo
+    }
+
+    // ---------- direcciones de repuesto de los favoritos (se vuelven a bajar solas: no hace falta respaldarlas) ----------
+    private fun archivoRepuestos(ctx: Context) = File(ctx.filesDir, "repuestos.m3u")
+    fun repuestos(ctx: Context): String = try { archivoRepuestos(ctx).takeIf { it.exists() }?.readText() ?: "" } catch (e: Exception) { "" }
+    fun guardarRepuestos(ctx: Context, l: List<Canal>) {
+        archivoRepuestos(ctx).writeText("#EXTM3U\n" + l.joinToString("\n") { c ->
+            "#EXTINF:-1 group-title=\"${c.grupo}\",${c.nombre}\n" + (if (c.userAgent.isNotEmpty()) "#EXTVLCOPT:http-user-agent=${c.userAgent}\n" else "") +
+                (if (c.referer.isNotEmpty()) "#EXTVLCOPT:http-referrer=${c.referer}\n" else "") + c.url
+        })
+    }
+    fun revisionFavoritos(ctx: Context) = prefs(ctx).getLong("revisionFavoritos", 0L)
+    /** Solo cambia la marca de los favoritos revisados; la de los demás canales queda igual. */
+    fun guardarRevisionFavoritos(ctx: Context, revisados: Set<String>, muertos: Set<String>) {
+        prefs(ctx).edit().putString("caidos", JSONArray(((caidos(ctx) - revisados) + muertos).toList()).toString())
+            .putLong("revisionFavoritos", System.currentTimeMillis()).apply()
+        guardarRespaldo(ctx)
+    }
+
     // ---------- último canal ----------
     fun ultimo(ctx: Context): String = prefs(ctx).getString("ultimo", "") ?: ""
     fun guardarUltimo(ctx: Context, url: String) {
@@ -167,6 +195,9 @@ object Datos {
         .put("formaImagen", formaImagen(ctx))
         .put("ajusteImagen", ajusteImagen(ctx))
         .put("calidad", calidad(ctx))
+        .put("apagarMin", apagarMin(ctx))
+        .put("grandes", grandes(ctx))
+        .put("megas", JSONObject(megas(ctx)))
         .put("progresoPeliculas", Peliculas.progresoJson(ctx))
         .put("listaM3u", textoLista(ctx) ?: "")
         .toString(2)
@@ -199,6 +230,9 @@ object Datos {
             .putString("formaImagen", json.optString("formaImagen", "A"))
             .putString("ajusteImagen", json.optString("ajusteImagen", "completa"))
             .putString("calidad", json.optString("calidad", "auto"))
+            .putInt("apagarMin", json.optInt("apagarMin", 0))
+            .putBoolean("grandes", json.optBoolean("grandes", true))
+            .putString("megas", (json.optJSONObject("megas") ?: JSONObject(megas(ctx))).toString())
             .apply()
         Peliculas.importar(ctx, json.optJSONObject("progresoPeliculas"))
         guardarRespaldo(ctx)

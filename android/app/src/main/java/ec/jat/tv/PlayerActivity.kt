@@ -18,6 +18,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognizerIntent
 import android.text.TextUtils
 import android.util.Rational
@@ -82,7 +83,7 @@ class PlayerActivity : Activity() {
         }
     }
     private val canales = Reproduccion.canales
-    private val porUrl: Map<String, Canal> = canales.associateBy { it.url }
+    @Volatile private var porUrl: Map<String, Canal> = canales.associateBy { it.url }
     private val probadosHls = HashSet<String>()
     private val manejador = Handler(Looper.getMainLooper())
     private var errorSeguidos = 0
@@ -180,7 +181,8 @@ class PlayerActivity : Activity() {
 
     private class Boton(val vista: LinearLayout, val icono: ImageView?, val texto: TextView)
 
-    private fun boton(icono: Int, glifo: String, etiqueta: String, fondo: Int, tinte: Int, tam: Int, accion: () -> Unit): Boton {
+    private fun boton(icono: Int, glifo: String, etiqueta: String, fondo: Int, tinte: Int, tam0: Int, accion: () -> Unit): Boton {
+        val tam = (tam0 * if (Datos.grandes(this)) 1.2f else 1f).toInt()
         val caja = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -558,6 +560,15 @@ class PlayerActivity : Activity() {
                 f.add(Fila("📶 Calidad: ${calidadTexto()}", when (calidadMem) {
                     "alta" -> "Mejor imagen, gasta más datos"; "ahorro" -> "Menos datos y menos cortes"; else -> "Normal"
                 }) { cambiarCalidad() })
+                val min = Datos.apagarMin(this)
+                f.add(Fila("⏻ Apagarse sola: " + (if (min == 0) "NUNCA" else "$min min"), "Si nadie toca nada en ese tiempo") {
+                    Datos.setApagarMin(this, when (min) { 0 -> 30; 30 -> 60; else -> 0 }); pintarPanel()
+                })
+                f.add(Fila(if (Datos.grandes(this)) "🔎 Botones: GRANDES" else "🔎 Botones: normales", "Cambia al volver a abrir el canal") {
+                    Datos.setGrandes(this, !Datos.grandes(this)); pintarPanel()
+                })
+                val g = Megas.resumen(Datos.megas(this), Megas.hoy())
+                f.add(Fila("📊 Hoy: ${Megas.texto(g[0])} de tu plan", "WiFi hoy ${Megas.texto(g[1])} · Este mes: plan ${Megas.texto(g[2])}, WiFi ${Megas.texto(g[3])}") { guardarMegas(); pintarPanel() })
                 if (!Transmitir.esTv(this)) f.add(Fila("📡 Ver en TV", "Pasar el canal a tu Android TV") { Transmitir.elegirTv(this) { pasarATv() } })
             }
             else -> {
@@ -732,6 +743,7 @@ class PlayerActivity : Activity() {
         if (n == 0) return
         olvidarPendientes()
         errorSeguidos = 0; elegido = true
+        probadas.clear()
         if (n > 1) p.seekToDefaultPosition((p.currentMediaItemIndex + d + n) % n)
         p.prepare(); p.play()
         if (n == 1) avisoBreve("Solo hay 1 canal en esta lista")
@@ -762,19 +774,22 @@ class PlayerActivity : Activity() {
         if (listaVisible) repintarLista() else actualizarCapa()
     }
 
-    private fun calidadTexto() = when (calidadMem) { "alta" -> "1080p"; "ahorro" -> "480p"; else -> "720p" }
-    private fun maxAlto() = when (calidadMem) { "alta" -> 1080; "ahorro" -> 480; else -> 720 }
+    private fun calidadTexto() = "${maxAlto()}p" + if (calidadAuto.escalones > 0) " (sola)" else ""
+    private fun maxAlto() = calidadAuto.alto(baseAlto())
 
     private fun aplicarCalidad() {
+        calidadAuto.olvidar(); ponerCalidad()
+    }
+    private fun ponerCalidad() {
         val p = player ?: return
-        val (w, h) = when (calidadMem) { "alta" -> 1920 to 1080; "ahorro" -> 854 to 480; else -> 1280 to 720 }
+        val h = maxAlto(); val w = when (h) { 1080 -> 1920; 480 -> 854; else -> 1280 }
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setMaxVideoSize(w, h).build()
     }
 
     private fun cambiarCalidad() {
         calidadMem = when (calidadMem) { "auto" -> "alta"; "alta" -> "ahorro"; else -> "auto" }
         Datos.setCalidad(this, calidadMem)
-        aplicarCalidad()
+        aplicarCalidad(); reabrir()
         avisoBreve("📶 Calidad ${calidadTexto()}")
         if (listaVisible && vistaPanel == "opciones") repintarLista() else actualizarCapa()
     }
@@ -914,7 +929,7 @@ class PlayerActivity : Activity() {
             val local = try { Grabador.direccion(pedido.url, pedido.userAgent, pedido.referer, maxAlto()) } catch (e: Exception) { null }
             if (local != null) return spec.withUri(local)
         }
-        val c = canalActual
+        val c = fuente ?: canalActual
         val extra = HashMap<String, String>()
         if (c != null) {
             if (c.userAgent.isNotEmpty()) extra["User-Agent"] = c.userAgent
@@ -923,12 +938,92 @@ class PlayerActivity : Activity() {
         return if (extra.isEmpty()) spec else spec.withAdditionalHeaders(extra)
     }
 
+    private fun itemCanal(c: Canal): MediaItem {
+        val b = MediaItem.Builder()
+            .setUri(Uri.parse(c.url))
+            .setMediaId(c.url)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(c.nombre).build())
+            // en vivo: velocidad normal siempre (acelerar/frenar da saltitos)
+            .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
+        val u = c.url.lowercase()
+        when {
+            u.contains("m3u8") -> b.setMimeType(MimeTypes.APPLICATION_M3U8)
+            u.contains(".mpd") -> b.setMimeType(MimeTypes.APPLICATION_MPD)
+        }
+        return b.build()
+    }
+
+    // ---- dirección de repuesto (igual que en el carro)
+    @Volatile private var fuente: Canal? = null
+    private val probadas = HashSet<String>()
+    private val repuestosMem by lazy { M3u.leer(Datos.repuestos(this)) }
+    private fun usarRepuesto(idx: Int): Boolean {
+        val p = player ?: return false
+        val c = canales.getOrNull(idx) ?: return false
+        if (enTv || probadas.size >= 5) return false
+        val r = Repuesto.buscar(canales + repuestosMem, c, probadas, Datos.caidos(this)) ?: return false
+        probadas.add(r.url)
+        porUrl = porUrl + (r.url to r)
+        fuente = r
+        p.replaceMediaItem(idx, itemCanal(r).buildUpon().setMediaId(c.url).build())
+        p.prepare(); p.play()
+        ponerAviso("Buscando otra señal de ${c.nombre}…")
+        return true
+    }
+
+    // ---- calidad automática
+    private val calidadAuto = CalidadAuto()
+    private var yaArranco = false
+    private var ultimoSalto = 0L
+    private fun baseAlto() = when (calidadMem) { "alta" -> 1080; "ahorro" -> 480; else -> 720 }
+    private fun revisarLentitud() {
+        if (enTv || SystemClock.elapsedRealtime() - ultimoSalto < 5000 || !hayInternet()) return
+        if (!calidadAuto.pausa(SystemClock.elapsedRealtime(), baseAlto())) return
+        manejador.post { ponerCalidad(); reabrir(); avisoBreve("📶 Internet lento: bajé la imagen a ${maxAlto()}p") }
+    }
+    private fun reabrir() {
+        val p = player ?: return
+        if (enTv) return
+        Grabador.detener()
+        val sigue = p.playWhenReady
+        p.stop(); p.seekToDefaultPosition(); p.prepare(); p.playWhenReady = sigue
+    }
+
+    // ---- apagado automático y megas
+    private val dormir = Dormir { Datos.apagarMin(this) }
+    private var vecesRonda = 0
+    private val ronda = object : Runnable {
+        override fun run() {
+            if (!enTv && player?.playWhenReady == true) when (dormir.paso(SystemClock.elapsedRealtime())) {
+                Dormir.Que.AVISAR -> ponerAviso("⏻ Se apaga en 1 minuto.\nToca la pantalla para seguir viendo")
+                Dormir.Que.APAGAR -> { apagar(); return }
+                else -> {}
+            }
+            if (++vecesRonda % 3 == 0) guardarMegas()
+            manejador.postDelayed(this, 10_000)
+        }
+    }
+    private fun guardarMegas() {
+        val n = Megas.sacar()
+        if (n > 0) Datos.sumarMegas(this, n, try { getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered } catch (e: Exception) { true })
+    }
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        if (e.action == MotionEvent.ACTION_DOWN && dormir.tocar(SystemClock.elapsedRealtime())) ponerAviso("")
+        return super.dispatchTouchEvent(e)
+    }
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (dormir.tocar(SystemClock.elapsedRealtime())) ponerAviso("")
+        return super.dispatchKeyEvent(e)
+    }
+
     private fun iniciarReproductor() {
+        dormir.tocar(SystemClock.elapsedRealtime()); manejador.postDelayed(ronda, 10_000)
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(Reproduccion.USER_AGENT)
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000)
+            .setTransferListener(Megas)
         val conCabeceras = ResolvingDataSource.Factory(http) { spec -> resolverPedido(spec) }
         Grabador.iniciar(this)
         val p = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
@@ -950,7 +1045,10 @@ class PlayerActivity : Activity() {
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 aviso.visibility = View.GONE
-                canalActual = canales.getOrNull(p.currentMediaItemIndex)
+                val nuevo = canales.getOrNull(p.currentMediaItemIndex)
+                if (nuevo?.url != canalActual?.url) probadas.clear()
+                canalActual = nuevo
+                fuente = porUrl[item?.localConfiguration?.uri.toString()]
                 canalActual?.let { Datos.guardarUltimo(this@PlayerActivity, it.url) }
                 if (enTv) { enviarCanalTv(); return }
                 if (p.playbackState == Player.STATE_IDLE) p.prepare()
@@ -964,10 +1062,14 @@ class PlayerActivity : Activity() {
 
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
-                    Player.STATE_READY -> { errorSeguidos = 0; canalActual?.let { Datos.quitarCaido(this@PlayerActivity, it.url) }; if (aviso.text.startsWith("Cargando") || aviso.text.contains("internet")) ponerAviso("") }
-                    Player.STATE_BUFFERING -> if (aviso.visibility != View.VISIBLE) ponerAviso("Cargando…")
+                    Player.STATE_READY -> { errorSeguidos = 0; yaArranco = true; canalActual?.takeIf { fuente == null || fuente?.url == it.url }?.let { Datos.quitarCaido(this@PlayerActivity, it.url) }; if (aviso.text.startsWith("Cargando") || aviso.text.contains("internet") || aviso.text.startsWith("Buscando")) ponerAviso("") }
+                    Player.STATE_BUFFERING -> { if (yaArranco) revisarLentitud(); if (aviso.visibility != View.VISIBLE) ponerAviso("Cargando…") }
                     else -> {}
                 }
+            }
+
+            override fun onPositionDiscontinuity(a: Player.PositionInfo, b: Player.PositionInfo, reason: Int) {
+                ultimoSalto = SystemClock.elapsedRealtime(); if (a.mediaItemIndex != b.mediaItemIndex) yaArranco = false
             }
 
             override fun onPlayerError(e: PlaybackException) {
@@ -979,7 +1081,7 @@ class PlayerActivity : Activity() {
                     p.seekToDefaultPosition(); p.prepare(); return
                 }
                 // la dirección no dice qué formato es: probar como transmisión en vivo (HLS)
-                if (item != null && item.localConfiguration?.mimeType == null && probadosHls.add(item.mediaId)) {
+                if (item != null && item.localConfiguration?.mimeType == null && probadosHls.add(item.localConfiguration?.uri.toString())) {
                     p.replaceMediaItem(idx, item.buildUpon().setMimeType(MimeTypes.APPLICATION_M3U8).build())
                     p.prepare(); p.play(); return
                 }
@@ -990,6 +1092,7 @@ class PlayerActivity : Activity() {
                     manejador.postDelayed(reintento, 5000)
                     return
                 }
+                if (usarRepuesto(idx)) return
                 // lo escogió la persona: se queda ahí y se lo dice, sin saltar a otro
                 if (elegido) {
                     manejador.removeCallbacks(quitarAviso)
@@ -1004,20 +1107,7 @@ class PlayerActivity : Activity() {
             }
         })
 
-        val items = canales.map { c ->
-            val b = MediaItem.Builder()
-                .setUri(Uri.parse(c.url))
-                .setMediaId(c.url)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(c.nombre).build())
-                // en vivo: velocidad normal siempre (acelerar/frenar da saltitos)
-                .setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build())
-            val u = c.url.lowercase()
-            when {
-                u.contains("m3u8") -> b.setMimeType(MimeTypes.APPLICATION_M3U8)
-                u.contains(".mpd") -> b.setMimeType(MimeTypes.APPLICATION_MPD)
-            }
-            b.build()
-        }
+        val items = canales.map { itemCanal(it) }
         val inicio = Reproduccion.inicio.coerceIn(0, items.size - 1)
         canalActual = canales[inicio]
         p.setMediaItems(items, inicio, C.TIME_UNSET)
@@ -1130,6 +1220,7 @@ class PlayerActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        guardarMegas()
         player?.pause()
     }
 

@@ -176,6 +176,7 @@ class AutoService : MediaLibraryService() {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000)
+            .setTransferListener(Megas)
         val conCabeceras = ResolvingDataSource.Factory(http) { spec ->
             val c = canalActual
             val extra = HashMap<String, String>()
