@@ -52,6 +52,7 @@ class DatosProvider : ContentProvider() {
             "formaImagen" -> Datos.setFormaImagen(ctx, if (arg == "B") "B" else "A")
             "ajusteImagen" -> Datos.setAjusteImagen(ctx, if (arg == "entera") "entera" else "completa")
             "favorito" -> if (!arg.isNullOrEmpty()) b.putBoolean("es", Datos.cambiarFavorito(ctx, arg))
+            "quitarCaido" -> Datos.quitarCaido(ctx, arg.orEmpty())
             "calidad" -> Datos.setCalidad(ctx, if (arg == "alta" || arg == "ahorro") arg else "auto")
             "guardarProgreso" -> {
                 val json = extras?.getString("json")

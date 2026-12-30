@@ -473,8 +473,10 @@ class PlayerActivity : Activity() {
     private fun apagar() {
         Registro.anotar(this, "⏻ JTV apagado con el botón Apagar")
         try { if (enTv) { Transmitir.detener(this); enTv = false } } catch (e: Exception) {}
-        try { player?.stop() } catch (e: Exception) {}
+        olvidarPendientes()             // un reintento pendiente volvía a prender el canal
+        try { player?.let { it.playWhenReady = false; it.stop() } } catch (e: Exception) {}
         Grabador.detener()
+        AutoService.pausarSiSuena()     // que tampoco siga el modo radio
         finishAffinity()
     }
 
@@ -714,14 +716,31 @@ class PlayerActivity : Activity() {
             if (pos == p.currentMediaItemIndex) enviarCanalTv() else p.seekToDefaultPosition(pos)
             ocultarCapa(); return
         }
-        errorSeguidos = 0
+        olvidarPendientes()
+        errorSeguidos = 0; elegido = true
         if (pos == p.currentMediaItemIndex && p.playbackState != Player.STATE_IDLE) return
         p.seekToDefaultPosition(pos)
         p.prepare(); p.play()
     }
 
-    private fun anterior() { val p = player ?: return; if (p.hasPreviousMediaItem()) { errorSeguidos = 0; p.seekToPreviousMediaItem(); p.prepare(); p.play() } }
-    private fun siguiente() { val p = player ?: return; if (p.hasNextMediaItem()) { errorSeguidos = 0; p.seekToNextMediaItem(); p.prepare(); p.play() } }
+    private fun anterior() = mover(-1)
+    private fun siguiente() = mover(1)
+    /** Da la vuelta al llegar al final y vuelve a arrancar aunque el canal de antes haya fallado. */
+    private fun mover(d: Int) {
+        val p = player ?: return
+        val n = p.mediaItemCount
+        if (n == 0) return
+        olvidarPendientes()
+        errorSeguidos = 0; elegido = true
+        if (n > 1) p.seekToDefaultPosition((p.currentMediaItemIndex + d + n) % n)
+        p.prepare(); p.play()
+        if (n == 1) avisoBreve("Solo hay 1 canal en esta lista")
+    }
+
+    /** true = el canal lo escogió la persona (no se salta solo a otro). */
+    private var elegido = false
+    private val saltar = Runnable { player?.let { if (it.hasNextMediaItem()) { it.seekToNextMediaItem(); it.prepare(); it.play() } } }
+    private fun olvidarPendientes() { manejador.removeCallbacks(reintento); manejador.removeCallbacks(saltar) }
 
     private fun pausaSigue() {
         val p = player ?: return
@@ -733,7 +752,7 @@ class PlayerActivity : Activity() {
         actualizarCapa()
     }
 
-    private fun irAlDirecto() { val p = player ?: return; p.seekToDefaultPosition(); p.play(); actualizarCapa() }
+    private fun irAlDirecto() { val p = player ?: return; p.seekToDefaultPosition(); p.prepare(); p.play(); actualizarCapa() }
 
     private fun cambiarFavoritoActual() {
         val c = canales.getOrNull(player?.currentMediaItemIndex ?: -1) ?: return
@@ -945,7 +964,7 @@ class PlayerActivity : Activity() {
 
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
-                    Player.STATE_READY -> { errorSeguidos = 0; if (aviso.text.startsWith("Cargando") || aviso.text.contains("internet")) ponerAviso("") }
+                    Player.STATE_READY -> { errorSeguidos = 0; canalActual?.let { Datos.quitarCaido(this@PlayerActivity, it.url) }; if (aviso.text.startsWith("Cargando") || aviso.text.contains("internet")) ponerAviso("") }
                     Player.STATE_BUFFERING -> if (aviso.visibility != View.VISIBLE) ponerAviso("Cargando…")
                     else -> {}
                 }
@@ -971,12 +990,16 @@ class PlayerActivity : Activity() {
                     manejador.postDelayed(reintento, 5000)
                     return
                 }
+                // lo escogió la persona: se queda ahí y se lo dice, sin saltar a otro
+                if (elegido) {
+                    manejador.removeCallbacks(quitarAviso)
+                    ponerAviso("${canales.getOrNull(idx)?.nombre ?: "Este canal"} no responde ahora.\nEscoge otro o toca Siguiente")
+                    return
+                }
                 errorSeguidos++
                 if (p.hasNextMediaItem() && errorSeguidos <= 10) {
                     ponerAviso("😕 Este canal no está disponible ahora.\nPasando al siguiente…")
-                    manejador.postDelayed({
-                        if (p.currentMediaItemIndex == idx) { p.seekToNextMediaItem(); p.prepare(); p.play() }
-                    }, 2500)
+                    manejador.removeCallbacks(saltar); manejador.postDelayed(saltar, 2500)
                 } else ponerAviso("😕 Este canal no está disponible ahora.")
             }
         })
@@ -1102,7 +1125,7 @@ class PlayerActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        if (!enTv) player?.play()
+        if (!enTv && !isFinishing) player?.play()
     }
 
     override fun onStop() {

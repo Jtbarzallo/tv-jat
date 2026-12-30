@@ -2,7 +2,7 @@ name: Compilar TV JAT
 
 on:
   push:
-    branches: [ main ]
+    branches: [ prueba-botones ]
     paths:
       - "android/**"
       - ".github/workflows/android.yml"
@@ -26,39 +26,29 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      - name: Pruebas (si algo falla, no se publica)
+        run: |
+          set -o pipefail
+          gradle :video:testReleaseUnitTest --no-daemon -i 2>&1 | tee ../build.log | grep -E "PRUEBA|FAILED|^e: |AssertionError|Exception:|BUILD"
       - name: Compilar
         run: |
           set -o pipefail
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log
+          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee -a ../build.log
       - name: Renombrar APK
         run: |
           cp app/build/outputs/apk/release/app-release.apk ../TVJAT.apk
           cp video/build/outputs/apk/release/video-release.apk ../TVJAT-Video.apk
           cp youtube/build/outputs/apk/release/youtube-release.apk ../TVJAT-YouTube.apk
-      - name: Publicar descarga
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: TV JAT v1.0.${{ github.run_number }}
-          body: |
-            - **TVJAT.apk**: la app TV JAT (celular, TV y Android Auto con sonido).
-            - **TVJAT-Video.apk**: JTV Video, para ver canales, películas y TikTok CON IMAGEN en Android Auto. Instala primero JTV.
-            - **TVJAT-YouTube.apk**: JTV YouTube, YouTube en Android Auto. Se instala desde JTV → ⋮ → Poner JTV YouTube en el carro.
-          files: |
-            TVJAT.apk
-            TVJAT-Video.apk
-            TVJAT-YouTube.apk
-          make_latest: true
       - name: Guardar registro si falla
         if: failure()
         working-directory: .
         run: |
-          grep -E "^e: |error:|FAILURE|What went wrong" -A3 build.log | head -150 > errores.txt || true
+          grep -E "^e: |FAILED|AssertionError|error:|FAILURE|What went wrong" -A3 build.log | head -150 > errores.txt || true
           tail -80 build.log >> errores.txt || true
           git config user.name "github-actions"
           git config user.email "actions@github.com"
-          git checkout --orphan registro-compilacion
+          git checkout --orphan registro-prueba-botones
           git rm -rf --cached . >/dev/null
           git add -f errores.txt
           git commit -m "Registro de la compilación ${{ github.run_number }}"
-          git push -f origin registro-compilacion
+          git push -f origin registro-prueba-botones

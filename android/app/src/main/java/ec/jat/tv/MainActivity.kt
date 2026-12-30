@@ -844,6 +844,10 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         revisando = false
                         if (lista !== canales) return@runOnUiThread   // cambiaron de lista mientras tanto
+                        if (muertos.size >= lista.size) {       // fallaron TODOS: no son los canales, es el internet
+                            ponerTitulo(); aviso("No se pudo revisar: parece que no hay internet. No se escondió ningún canal.")
+                            return@runOnUiThread
+                        }
                         Datos.guardarRevision(this, muertos)
                         caidos = muertos
                         ponerTitulo()
@@ -862,7 +866,7 @@ class MainActivity : Activity() {
         val g = grupos.getOrNull(grupoSel) ?: TODOS
         val ocultar = Datos.ocultarCaidos(this)
         filtrados = canales.filter { c ->
-            !(ocultar && caidos.contains(c.url)) &&
+            !(ocultar && g != FAVORITOS && caidos.contains(c.url)) &&      // un favorito nunca se esconde
             (q.isEmpty() || c.nombre.lowercase().contains(q)) &&
                 when (g) {
                     TODOS -> true
@@ -881,7 +885,10 @@ class MainActivity : Activity() {
 
     private fun reproducir(pos: Int) {
         if (pos !in filtrados.indices) return
-        Reproduccion.canales = filtrados
+        // primero lo que se estaba viendo (favoritos, grupo o búsqueda) y después los demás, para poder escoger cualquiera
+        val ya = filtrados.mapTo(HashSet()) { it.url }
+        val ocultar = Datos.ocultarCaidos(this)
+        Reproduccion.canales = filtrados + canales.filter { it.url !in ya && !(ocultar && it.url in caidos) }
         Reproduccion.inicio = pos
         startActivity(Intent(this, PlayerActivity::class.java))
     }

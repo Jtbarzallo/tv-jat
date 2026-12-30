@@ -254,6 +254,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (mediaItem == null) return          // se apagó: no hay canal que guardar
                 yaArranco = false
                 reintentoPantalla = false
                 if (listaVisible) repintarLista()
@@ -289,7 +290,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
             override fun onPlaybackStateChanged(state: Int) {
                 Registro.anotar(ctx, "   (video) estado: " + when (state) { Player.STATE_BUFFERING -> "cargando"; Player.STATE_READY -> "listo"; Player.STATE_ENDED -> "terminó"; else -> "detenido" })
                 when (state) {
-                    Player.STATE_READY -> { errorSeguidos = 0; yaArranco = true; ponerAviso("") }
+                    Player.STATE_READY -> { errorSeguidos = 0; yaArranco = true; ponerAviso(""); siVolvio() }
                     Player.STATE_BUFFERING -> { if (yaArranco) pausasCarga++; ponerAviso("Cargando…") }
                     Player.STATE_ENDED -> if (modo == Modo.PELICULAS) {
                         pelisLista.getOrNull(player.currentMediaItemIndex)?.let { Peliculas.marcar(ctx, it, true) }
@@ -330,15 +331,17 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
                     main.postDelayed(reintento, 5000)
                     return
                 }
-                // canal caído: pasa solo al siguiente (máximo 10 seguidos)
+                main.removeCallbacks(quitarAvisoBreve)
+                // lo escogió la persona: se queda ahí y se lo dice (antes saltaba solo hasta caer siempre en el mismo canal)
+                if (elegido) {
+                    ponerAviso("${canalesLista.getOrNull(idx)?.nombre ?: "Este canal"} no responde ahora.\nEscoge otro o toca Siguiente")
+                    return
+                }
+                // al abrir la app: pasa solo al siguiente (máximo 10 seguidos)
                 errorSeguidos++
                 if (player.hasNextMediaItem() && errorSeguidos <= 10) {
                     ponerAviso("Canal sin señal, pasando al siguiente…")
-                    main.postDelayed({
-                        if (player.currentMediaItemIndex == idx) {
-                            player.seekToNextMediaItem(); player.prepare(); player.play()
-                        }
-                    }, 1500)
+                    main.removeCallbacks(saltar); main.postDelayed(saltar, 1500)
                 } else ponerAviso("Este canal no responde")
             }
         })
@@ -383,6 +386,22 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         }
     }
 
+    private val saltar = Runnable { if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() } }
+
+    /** true = el canal lo escogió la persona (no se salta solo a otro). */
+    private var elegido = false
+    /** Apagado con el botón: nada puede volver a prenderlo solo. */
+    var apagado = false
+        private set
+
+    private fun olvidarPendientes() { main.removeCallbacks(reintento); main.removeCallbacks(saltar) }
+
+    /** Un canal marcado "no responde" que ahora sí se ve deja de estar marcado. */
+    private fun siVolvio() {
+        val u = canalActual?.url ?: return
+        if (modo == Modo.CANALES && u in Datos.caidos(ctx)) Datos.quitarCaido(ctx, u)
+    }
+
     private fun maxAlto() = when (calidadMem) { "alta" -> 1080; "ahorro" -> 480; else -> 720 }
 
     /** Se llama cuando ya está todo listo (guardado del avance y GPS). */
@@ -395,18 +414,19 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     private var cacheMarca = -1L
     private var cache: List<Canal> = emptyList()
 
-    /** Canales de la lista actual, sin los caídos (si están ocultos en la app). */
+    /**
+     * Los favoritos de la lista actual. Un favorito NUNCA se esconde: si no respondió en la revisión, sale marcado.
+     * (Antes se escondía, y en el carro podía quedar un solo canal para escoger.)
+     */
     fun canales(): List<Canal> {
         val marca = Datos.marcaLista(ctx)
         if (marca != cacheMarca) {
             cache = Datos.textoLista(ctx)?.let { M3u.leer(it) } ?: emptyList()
             cacheMarca = marca
         }
-        val caidos = Datos.caidos(ctx)
-        val lista = if (Datos.ocultarCaidos(ctx)) cache.filter { it.url !in caidos } else cache
         // En el carro solo salen los FAVORITOS (los que Jorge marcó con ★); el resto no se muestra
         val fav = favoritos()
-        return lista.filter { it.url in fav }
+        return cache.filter { it.url in fav }
     }
 
     /** Hay lista cargada en JTV (aunque no haya favoritos). */
@@ -429,8 +449,9 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         return b.build()
     }
 
-    fun ponerCanales(lista: List<Canal>, inicio: Int) {
+    fun ponerCanales(lista: List<Canal>, inicio: Int, elegido: Boolean = true) {
         if (lista.isEmpty()) return
+        this.elegido = elegido; apagado = false
         if (enWeb) cerrarTikTok()
         guardarAvance(true)
         AutoService.pausarSiSuena()
@@ -438,7 +459,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         canalesLista = lista
         porUrl = lista.associateBy { it.url }
         canalActual = lista[inicio]
-        main.removeCallbacks(reintento)
+        olvidarPendientes()
         probadosHls.clear(); errorSeguidos = 0
         player.setMediaItems(lista.map { itemCanal(it) }, inicio, C.TIME_UNSET)
         player.prepare(); player.play()
@@ -456,7 +477,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
             return
         }
         val i = todos.indexOfFirst { it.url == Datos.ultimo(ctx) }.coerceAtLeast(0)
-        ponerCanales(todos, i)
+        ponerCanales(todos, i, elegido = false)
     }
 
     // ------------------------------------------------------------------ películas
@@ -473,7 +494,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         AutoService.pausarSiSuena()
         modo = Modo.PELICULAS
         Grabador.detener()
-        main.removeCallbacks(reintento)
+        olvidarPendientes(); apagado = false
         pelisLista = lista
         canalActual = null
         val items = lista.map {
@@ -505,12 +526,23 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     // ------------------------------------------------------------------ botones
     fun anterior() {
         if (modo == Modo.PELICULAS) player.seekTo(maxOf(0L, player.currentPosition - 10_000))
-        else if (player.hasPreviousMediaItem()) { errorSeguidos = 0; player.seekToPreviousMediaItem(); player.play() }
+        else mover(-1)
     }
 
     fun siguiente() {
         if (modo == Modo.PELICULAS) player.seekTo(player.currentPosition + 30_000)
-        else if (player.hasNextMediaItem()) { errorSeguidos = 0; player.seekToNextMediaItem(); player.play() }
+        else mover(1)
+    }
+
+    /** Canal anterior / siguiente: da la vuelta al llegar al final y vuelve a arrancar aunque el canal de antes haya fallado. */
+    private fun mover(d: Int) {
+        val n = player.mediaItemCount
+        if (n == 0) { empezar(); return }
+        olvidarPendientes()
+        errorSeguidos = 0; elegido = true
+        if (n > 1) player.seekToDefaultPosition((player.currentMediaItemIndex + d + n) % n)
+        player.prepare(); player.play()
+        if (n == 1) avisoBreve("Solo tienes 1 canal favorito.\nEn JTV del celular toca la ☆ de más canales")
     }
 
     fun pausaSigue() {
@@ -1095,7 +1127,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
         textos.addView(TextView(cx).apply {
-            text = "● EN VIVO"; setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            text = if (c.url in caidosMem) "✖ No respondió" else "● EN VIVO"; setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
             typeface = Jtv.titulo(cx); letterSpacing = 0.06f
             background = Jtv.forma(cx, 4f, 3f, if (marcada) intArrayOf(Jtv.VIVO, 0xFFE0305F.toInt()) else intArrayOf(0xFF7A2346.toInt()))
             setPadding(dp(cx, 6), dp(cx, 1), dp(cx, 6), dp(cx, 1))
@@ -1170,6 +1202,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         filasLogo.clear(); filaMarcada = null
         filasAccion.clear(); cursor = -1
         favMem = null
+        caidosMem = Datos.caidos(ctx)
         panelScroll?.scrollTo(0, 0)
         when (panelVista) {
             "grupos" -> {
@@ -1297,6 +1330,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     // ------------------------------------------------------------------ favorito con la estrella
     private var estrella: TextView? = null
     private var favMem: Set<String>? = null
+    private var caidosMem: Set<String> = emptySet()
     /** Favoritos guardados en memoria (no se pregunta a JTV cada segundo: eso trababa la imagen). */
     private fun favoritos(): Set<String> = favMem ?: Datos.favoritos(ctx).also { favMem = it }
 
@@ -1333,7 +1367,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     fun irAlDirecto() {
         if (modo != Modo.CANALES) return
         player.seekToDefaultPosition()
-        player.play()
+        player.prepare(); player.play()
         actualizarCapa()
     }
 
@@ -1712,10 +1746,25 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         Registro.anotar(ctx, "⏻ JTV Video apagado con el botón Apagar")
         guardarAvance(true)
         if (enWeb) cerrarTikTok()
+        detenerVoz()
+        olvidarPendientes()             // un reintento pendiente volvía a prender el canal
+        main.removeCallbacks(quitarAvisoBreve)
+        apagado = true
         ocultarPanel()
-        try { player.stop() } catch (e: Exception) {}
+        try { player.playWhenReady = false; player.stop(); player.clearMediaItems() } catch (e: Exception) {}
         Grabador.detener()
-        try { ctx.finishCarApp() } catch (e: Exception) {}
+        AutoService.pausarSiSuena()     // que tampoco siga el modo radio
+        // si el carro no cierra la ventana, queda apagado de verdad: sin imagen, sin sonido y sin gastar datos
+        ponerAviso("⏻ Apagado.\nToca la pantalla para prender")
+        try { ctx.finishCarApp() } catch (e: Exception) { Registro.anotar(ctx, "   ⏻ el carro no dejó cerrar: ${e.message}") }
+    }
+
+    /** Se vuelve a abrir (o se toca la pantalla) después de apagar. */
+    fun prender() {
+        if (!apagado) return
+        apagado = false
+        ponerAviso("")
+        empezar()
     }
 
     // ------------------------------------------------------------------ TikTok en el carro
@@ -1815,6 +1864,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
 
     // toques en la pantalla del carro
     override fun onClick(x: Float, y: Float) {
+        if (apagado) { prender(); return }
         if (!enWeb && (capa == null || !panelVisible)) { mostrarPanel(); return }
         val raiz = raizVista ?: return
         val t = SystemClock.uptimeMillis()
@@ -2056,6 +2106,9 @@ class PantallaVideo(ctx: CarContext, private val tv: VideoCarro) : Screen(ctx) {
         ctx.getCarService(AppManager::class.java).setSurfaceCallback(tv)
         tv.empezar()
         tv.alCambiar = { invalidate() }
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = tv.prender()
+        })
     }
 
     private fun icono(res: Int, accion: () -> Unit): Action =
@@ -2097,6 +2150,7 @@ class PantallaVideo(ctx: CarContext, private val tv: VideoCarro) : Screen(ctx) {
             mapa.addAction(icono(R.drawable.ic_abajo) { tv.moverCursor(1) })
             mapa.addAction(icono(R.drawable.ic_ok) { tv.elegirCursor() })
         }
+        else mapa.addAction(icono(R.drawable.ic_apagar) { tv.cerrar() })     // siempre a mano, sin tener que tocar la imagen
         mapa.addAction(Action.PAN)
         return NavigationTemplate.Builder().setActionStrip(strip.build()).setMapActionStrip(mapa.build()).build()
     }
