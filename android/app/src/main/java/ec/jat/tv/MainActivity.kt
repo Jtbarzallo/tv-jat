@@ -83,6 +83,68 @@ class MainActivity : Activity() {
             else descargarLista(Datos.LISTA_ECUADOR, "Canales de Ecuador")
         }
         revisarVideoCarro()
+        lista.postDelayed({ if (!isFinishing) revisarFavoritos(false) }, 8000)
+    }
+
+    // ---------------- favoritos listos antes de salir ----------------
+    private var revisandoFav = false
+
+    /** Hay WiFi sin límite de datos (la revisión sola nunca gasta el plan). */
+    private fun hayWifi(): Boolean = try {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.let {
+            it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) && it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+                it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } == true
+    } catch (e: Exception) { false }
+
+    /**
+     * Prueba los favoritos y busca repuesto para los que fallan. Sola: con WiFi, como mucho cada 12 horas, y solo avisa si algo falla.
+     * A mano (⋮ → Revisar mis favoritos): cuando se pida, y siempre dice el resultado.
+     */
+    private fun revisarFavoritos(aMano: Boolean) {
+        if (revisandoFav || revisando) { if (aMano) aviso("Ya estoy revisando, espera un momento"); return }
+        val f = Datos.favoritos(this)
+        val favs = canales.filter { it.url in f }
+        if (favs.isEmpty()) { if (aMano) aviso("Aún no tienes favoritos. Toca ☆ junto a un canal."); return }
+        if (!aMano && (!hayWifi() || System.currentTimeMillis() - Datos.revisionFavoritos(this) < 12 * 3600_000L)) return
+        revisandoFav = true
+        if (aMano) aviso("🩺 Probando tus ${favs.size} favoritos…")
+        val propios = canales
+        thread {
+            val otros = listOf(Datos.LISTA_ECUADOR, "https://raw.githubusercontent.com/iptv-org/iptv/master/streams/ec.m3u")
+                .flatMap { try { M3u.leer(M3u.descargar(it)) } catch (e: Exception) { emptyList() } }
+            val (muertos, rep) = try { Revisar.favoritos(favs, propios + otros) } catch (e: Exception) { favs.map { it.url }.toSet() to emptyMap() }
+            val sinInternet = muertos.size >= favs.size && rep.isEmpty() && otros.isEmpty()
+            if (!sinInternet) {
+                Datos.guardarRevisionFavoritos(this, favs.map { it.url }.toSet(), muertos)
+                // primero los repuestos ya probados; después los demás con el mismo nombre
+                val claves = favs.map { Repuesto.clave(it.nombre) }.toSet()
+                val guardar = rep.values + otros.filter { Repuesto.clave(it.nombre) in claves && it.url !in f }
+                if (otros.isNotEmpty() || rep.isNotEmpty()) Datos.guardarRepuestos(this, guardar.distinctBy { it.url })
+            }
+            runOnUiThread {
+                revisandoFav = false
+                if (isFinishing) return@runOnUiThread
+                if (sinInternet) { if (aMano) aviso("No se pudo revisar: parece que no hay internet"); return@runOnUiThread }
+                caidos = Datos.caidos(this); filtrar()
+                if (muertos.isEmpty()) { if (aMano) aviso("✔ Tus ${favs.size} favoritos funcionan"); return@runOnUiThread }
+                val malos = favs.filter { it.url in muertos }
+                AlertDialog.Builder(this).setTitle("🩺 Favoritos que hoy no responden")
+                    .setMessage(malos.joinToString("\n") { "✖ ${it.nombre}" + if (it.url in rep) "  →  🔁 tiene otra señal que sí funciona" else "" } +
+                        "\n\nFuncionan ${favs.size - malos.size} de ${favs.size}." +
+                        (if (rep.isNotEmpty()) "\nLos que tienen otra señal se ven igual: la app cambia sola." else ""))
+                    .setPositiveButton("Entendido", null).show()
+            }
+        }
+    }
+
+    /** Cuánto internet ha gastado la TV. */
+    private fun verMegas() {
+        val g = Megas.resumen(Datos.megas(this), Megas.hoy())
+        AlertDialog.Builder(this).setTitle("📊 Internet que gasta la TV")
+            .setMessage("De tu plan de datos\n   Hoy: ${Megas.texto(g[0])}\n   Este mes: ${Megas.texto(g[2])}\n\nPor WiFi (no gasta tu plan)\n   Hoy: ${Megas.texto(g[1])}\n   Este mes: ${Megas.texto(g[3])}\n\nCuenta los canales vistos en JTV y en el carro desde esta versión. No cuenta TikTok ni YouTube.")
+            .setPositiveButton("Entendido", null).show()
     }
 
     // ---------------- apps del carro (JTV Video y JTV YouTube) ----------------
@@ -593,7 +655,9 @@ class MainActivity : Activity() {
         menu.menu.add(0, 10, 0, "🎵 Iniciar sesión de TikTok (carro)")
         menu.menu.add(0, 11, 0, "▶ Poner JTV YouTube en el carro")
         menu.menu.add(0, 12, 0, "▶ Iniciar sesión de YouTube (carro)")
-        menu.menu.add(0, 5, 0, "🩺 Revisar qué canales funcionan")
+        menu.menu.add(0, 14, 0, "🩺 Revisar mis favoritos antes de salir")
+        menu.menu.add(0, 15, 0, "📊 Cuánto internet gasta la TV")
+        menu.menu.add(0, 5, 0, "🩺 Revisar todos los canales")
         menu.menu.add(0, 6, 0, if (Datos.ocultarCaidos(this)) "👁 Mostrar también los que no funcionan"
                                else "🙈 Ocultar los que no funcionan")
         menu.menu.add(0, 1, 0, "🔄 Actualizar la lista")
@@ -621,6 +685,8 @@ class MainActivity : Activity() {
                     startActivity(Intent().setClassName("ec.jat.tv.video", "ec.jat.tv.TikTokActivity"))
                 } catch (e: Exception) { aviso("Primero instala o actualiza JTV Video: ⋮ → Poner JTV Video en el carro") }
                 5 -> revisarCanales()
+                14 -> revisarFavoritos(true)
+                15 -> verMegas()
                 7 -> verDiagnostico()
                 9 -> try {
                     startActivity(Intent().setClassName("ec.jat.tv.video", "ec.jat.tv.PermisosActivity"))

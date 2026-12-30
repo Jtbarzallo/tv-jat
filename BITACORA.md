@@ -1,6 +1,20 @@
 > 📌 **Regla fija de Jorge (24 dic 2026), para todas las aplicaciones:** estar siempre a la vanguardia.
 > En cada cambio: hacer lluvia de ideas, buscar mejoras en cualquier aspecto (no solo las que pide Jorge), avisarle y proponerle innovaciones. Lo propuesto se anota en la lista de mejoras y lo hecho, aquí.
 
+## 30 dic 2026 (2) — ✨ Las 6 ideas: que siempre haya algo que ver
+**Pedido de Jorge:** aplicar todas las ideas de la lluvia de ideas.
+
+**Checklist** (código común en `Ayudas.kt`, igual en celular y carro)
+- [x] Dirección de repuesto: si un canal falla, prueba hasta 5 direcciones con el mismo nombre (de su lista y de las listas de Ecuador). Nombres genéricos ("Canal 5") no: podría ser otro canal. Si no existe otra dirección, avisa.
+- [x] Favoritos antes de salir: sola con WiFi (cada 12 h como mucho) o en ⋮ → "Revisar mis favoritos antes de salir". Dice cuáles fallan y cuáles tienen otra señal.
+- [x] Calidad automática: 2 pausas por internet lento en 2 min bajan un escalón (1080 → 720 → 480) sin cambiar la elegida. Se quita tocando Calidad o al volver a abrir. De paso: cambiar la calidad ahora sí se nota en el canal que se graba.
+- [x] Megas: plan y WiFi, hoy y mes, en ⚙ Ajustes y en ⋮. No cuenta lo que el grabador entrega dentro del celular, ni TikTok ni YouTube.
+- [x] Apagado automático: nunca / 30 / 60 min sin tocar nada, avisa 1 min antes. También al desconectarse el carro.
+- [x] Botones y letras 1,3 veces más grandes en el carro (1,2 los botones del celular). Se cambia en ⚙ Ajustes.
+- [x] Respaldo: apagado automático, tamaño y megas van en respaldo_tv_jat.json. Los repuestos no: se bajan solos otra vez.
+- [x] Pruebas: `VideoCarroTest.kt`, 14 pruebas; atraparon un error que cerraba la app al abrirla. Pantalla dibujada y revisada en 800x480 y 1280x720. El reproductor del celular solo se compiló, sin prueba propia.
+- [ ] Falta: probar en el carro (Jorge).
+
 ## 30 dic 2026 — 📺 Un solo canal, botones que no responden y Apagar que no apaga
 **Reporte de Jorge:** solo deja escoger Ecuavisa; los botones para escoger no funcionan; el botón de apagado no sirve.
 

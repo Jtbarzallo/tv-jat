@@ -114,10 +114,11 @@
 - [ ] Grabador: grabar también los canales que traen el audio aparte (hoy se ven directo, sin línea de tiempo).
 - [ ] Ver en TV: canales que piden User-Agent/Referer especial no abren en la TV (Google Cast no lo
       permite); para esos, instalar TV JAT directo en la Android TV.
-- [ ] Idea (30 dic): canal suplente: si Ecuavisa u otro favorito se cae, probar solo otra dirección del mismo canal.
-- [ ] Idea (30 dic): revisar solo los favoritos en casa con WiFi, antes de salir, y avisar cuáles no sirven.
-- [ ] Idea (30 dic): mostrar cuántos megas va gastando la TV en el carro y bajar la calidad sola si el internet está lento.
-- [ ] Idea (30 dic): apagado automático (30 / 60 min, o al apagar el carro).
+- [x] (hecho) Idea (30 dic): canal suplente: si Ecuavisa u otro favorito se cae, probar solo otra dirección del mismo canal.
+- [x] (hecho) Idea (30 dic): revisar solo los favoritos en casa con WiFi, antes de salir, y avisar cuáles no sirven.
+- [x] (hecho) Idea (30 dic): mostrar cuántos megas va gastando la TV en el carro y bajar la calidad sola si el internet está lento.
+- [x] (hecho) Idea (30 dic): botones y letras más grandes en la pantalla del carro.
+- [x] (hecho) Idea (30 dic): apagado automático (30 / 60 min, o al apagar el carro).
 - [ ] Mis Películas: subtítulos .srt con el mismo nombre del video.
 - [ ] Mis Películas: carátulas y sinopsis desde internet.
 - [ ] Guía de programación (EPG) si la lista trae `url-tvg`.

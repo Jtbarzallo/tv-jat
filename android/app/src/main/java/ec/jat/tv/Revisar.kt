@@ -35,7 +35,24 @@ object Revisar {
         if (!cancelar) fin(HashSet(caidos))
     }
 
-    private fun funciona(c: Canal): Boolean = try {
+    /** Revisa solo los favoritos y, para los que fallan, busca un repuesto que SÍ responda. No llamar en el hilo principal. */
+    fun favoritos(favs: List<Canal>, todos: List<Canal>): Pair<Set<String>, Map<String, Canal>> {
+        var muertos = emptySet<String>()
+        revisar(favs, { _, _ -> }, { muertos = it })
+        val rep = HashMap<String, Canal>()
+        if (muertos.size < favs.distinctBy { it.url }.size || favs.size == 1) for (f in favs.filter { it.url in muertos }) {
+            val probadas = HashSet<String>()
+            repeat(4) {
+                if (f.url in rep) return@repeat
+                val r = Repuesto.buscar(todos, f, probadas, emptySet()) ?: return@repeat
+                probadas.add(r.url)
+                if (funciona(r)) rep[f.url] = r
+            }
+        }
+        return muertos to rep
+    }
+
+    fun funciona(c: Canal): Boolean = try {
         val (codigo, tipo, texto, url) = pedir(c.url, c)
         when {
             codigo !in 200..299 -> false

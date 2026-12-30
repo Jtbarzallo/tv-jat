@@ -45,6 +45,9 @@ class DatosProvider : ContentProvider() {
                 b.putString("formaImagen", Datos.formaImagen(ctx))
                 b.putString("ajusteImagen", Datos.ajusteImagen(ctx))
                 b.putString("calidad", Datos.calidad(ctx))
+                b.putInt("apagarMin", Datos.apagarMin(ctx))
+                b.putBoolean("grandes", Datos.grandes(ctx))
+                b.putString("megas", Datos.megas(ctx))
                 b.putString("progreso", Peliculas.progresoJson(ctx).toString())
             }
             "guardarUltimo" -> Datos.guardarUltimo(ctx, arg.orEmpty())
@@ -52,6 +55,10 @@ class DatosProvider : ContentProvider() {
             "formaImagen" -> Datos.setFormaImagen(ctx, if (arg == "B") "B" else "A")
             "ajusteImagen" -> Datos.setAjusteImagen(ctx, if (arg == "entera") "entera" else "completa")
             "favorito" -> if (!arg.isNullOrEmpty()) b.putBoolean("es", Datos.cambiarFavorito(ctx, arg))
+            "apagarMin" -> Datos.setApagarMin(ctx, arg?.toIntOrNull() ?: 0)
+            "grandes" -> Datos.setGrandes(ctx, arg == "1")
+            "megas" -> Datos.sumarMegas(ctx, arg?.toLongOrNull() ?: 0L, extras?.getBoolean("plan") == true)
+            "repuestos" -> b.putString("m3u", Datos.repuestos(ctx))
             "quitarCaido" -> Datos.quitarCaido(ctx, arg.orEmpty())
             "calidad" -> Datos.setCalidad(ctx, if (arg == "alta" || arg == "ahorro") arg else "auto")
             "guardarProgreso" -> {

@@ -227,7 +227,7 @@ class Grabacion(val url: String, private val ua: String, private val referer: St
     fun bajarTexto(u: String): Pair<String, String> {
         val c = abrir(u)
         try {
-            val txt = c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            val txt = c.inputStream.use { it.readBytes().also { b -> Megas.sumar(b.size.toLong()) }.toString(Charsets.UTF_8) }
             return c.url.toString() to txt
         } finally { c.disconnect() }
     }
@@ -432,6 +432,7 @@ class Pista(private val g: Grabacion, private val n: Int, private var listaUrl: 
                     try {
                         val tmp = File(dir, "$num.tmp")
                         c.inputStream.use { inp -> tmp.outputStream().use { inp.copyTo(it, 64 * 1024) } }
+                        Megas.sumar(tmp.length())
                         tmp.renameTo(archivo)
                         ok = true
                     } finally { c.disconnect() }

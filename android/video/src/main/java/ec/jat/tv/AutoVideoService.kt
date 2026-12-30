@@ -211,6 +211,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     // canales por dirección (para saber qué canal pide el reproductor, aunque cambie solo)
     @Volatile private var porUrl: Map<String, Canal> = emptyMap()
     @Volatile private var calidadMem: String = "auto"
+    private val calidadAuto = CalidadAuto()        // va antes de init: ahí ya se usa
 
     init {
         val http = DefaultHttpDataSource.Factory()
@@ -218,6 +219,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000)
+            .setTransferListener(Megas)
         val conCabeceras = ResolvingDataSource.Factory(http) { spec -> resolverPedido(spec) }
         Grabador.iniciar(ctx)
         main.postDelayed(anotarCuadros, 60_000)
@@ -261,7 +263,9 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
                 val i = player.currentMediaItemIndex
                 if (modo == Modo.CANALES) {
                     val c = canalesLista.getOrNull(i) ?: return
+                    if (canalActual?.url != c.url) probadas.clear()
                     canalActual = c
+                    fuente = porUrl[mediaItem.localConfiguration?.uri.toString()]
                     Datos.guardarUltimo(ctx, c.url)
                     mostrarTitulo(c.nombre)
                     Registro.anotar(ctx, "▶ (video) Canal: ${c.nombre}  (${c.url})")
@@ -291,7 +295,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
                 Registro.anotar(ctx, "   (video) estado: " + when (state) { Player.STATE_BUFFERING -> "cargando"; Player.STATE_READY -> "listo"; Player.STATE_ENDED -> "terminó"; else -> "detenido" })
                 when (state) {
                     Player.STATE_READY -> { errorSeguidos = 0; yaArranco = true; ponerAviso(""); siVolvio() }
-                    Player.STATE_BUFFERING -> { if (yaArranco) pausasCarga++; ponerAviso("Cargando…") }
+                    Player.STATE_BUFFERING -> { if (yaArranco) { pausasCarga++; revisarLentitud() }; ponerAviso("Cargando…") }
                     Player.STATE_ENDED -> if (modo == Modo.PELICULAS) {
                         pelisLista.getOrNull(player.currentMediaItemIndex)?.let { Peliculas.marcar(ctx, it, true) }
                         ponerAviso("Terminó")
@@ -299,6 +303,8 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
                     else -> {}
                 }
             }
+
+            override fun onPositionDiscontinuity(a: Player.PositionInfo, b: Player.PositionInfo, reason: Int) { ultimoSalto = SystemClock.elapsedRealtime() }
 
             override fun onVideoSizeChanged(vs: VideoSize) {
                 Registro.anotar(ctx, "   🖼️ tamaño del video: ${vs.width}x${vs.height}")
@@ -320,7 +326,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
                     ponerAviso("No se pudo abrir este video"); return
                 }
                 // la dirección no dice el formato: probar como transmisión en vivo (HLS)
-                if (actual != null && actual.localConfiguration?.mimeType == null && probadosHls.add(actual.mediaId)) {
+                if (actual != null && actual.localConfiguration?.mimeType == null && probadosHls.add(actual.localConfiguration?.uri.toString())) {
                     player.replaceMediaItem(idx, actual.buildUpon().setMimeType(MimeTypes.APPLICATION_M3U8).build())
                     player.prepare(); player.play(); return
                 }
@@ -332,6 +338,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
                     return
                 }
                 main.removeCallbacks(quitarAvisoBreve)
+                if (usarRepuesto(idx)) return
                 // lo escogió la persona: se queda ahí y se lo dice (antes saltaba solo hasta caer siempre en el mismo canal)
                 if (elegido) {
                     ponerAviso("${canalesLista.getOrNull(idx)?.nombre ?: "Este canal"} no responde ahora.\nEscoge otro o toca Siguiente")
@@ -355,7 +362,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
             val local = try { Grabador.direccion(pedido.url, pedido.userAgent, pedido.referer, maxAlto()) } catch (e: Exception) { null }
             if (local != null) return spec.withUri(local)
         }
-        val c = canalActual
+        val c = fuente ?: canalActual          // con repuesto, van las cabeceras de la dirección de repuesto
             val extra = HashMap<String, String>()
             if (modo == Modo.CANALES && c != null) {
                 if (c.userAgent.isNotEmpty()) extra["User-Agent"] = c.userAgent
@@ -394,19 +401,88 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     var apagado = false
         private set
 
+    // ------------------------------------------------------------------ dirección de repuesto
+    /** De dónde sale el canal de verdad: el mismo canal, u otra dirección con el mismo nombre. */
+    @Volatile private var fuente: Canal? = null
+    private val probadas = HashSet<String>()
+    private var repuestosMem: List<Canal>? = null
+
+    /** El canal falló: se prueba otra dirección del mismo canal (hasta 5). Para la persona sigue siendo el mismo favorito. */
+    private fun usarRepuesto(idx: Int): Boolean {
+        val c = canalesLista.getOrNull(idx) ?: return false
+        if (probadas.size >= 5) return false
+        val extra = repuestosMem ?: M3u.leer(Datos.repuestos(ctx)).also { repuestosMem = it }
+        val r = Repuesto.buscar(cache + extra, c, probadas, Datos.caidos(ctx)) ?: return false
+        probadas.add(r.url)
+        porUrl = porUrl + (r.url to r)
+        fuente = r
+        Registro.anotar(ctx, "   🔁 ${c.nombre}: pruebo otra dirección (${r.url})")
+        player.replaceMediaItem(idx, itemCanal(r).buildUpon().setMediaId(c.url).build())
+        player.prepare(); player.play()
+        ponerAviso("Buscando otra señal de ${c.nombre}…")
+        return true
+    }
+
+    // ------------------------------------------------------------------ calidad automática
+    private var ultimoSalto = 0L
+    private fun baseAlto() = when (calidadMem) { "alta" -> 1080; "ahorro" -> 480; else -> 720 }
+    private fun revisarLentitud() {
+        if (modo != Modo.CANALES || SystemClock.elapsedRealtime() - ultimoSalto < 5000 || !hayInternet()) return
+        if (!calidadAuto.pausa(SystemClock.elapsedRealtime(), baseAlto())) return
+        Registro.anotar(ctx, "   📶 internet lento: la calidad baja sola a ${maxAlto()}p")
+        main.post { ponerCalidad(); reabrir(); avisoBreve("📶 Internet lento: bajé la imagen a ${maxAlto()}p") }
+    }
+    /** Vuelve a abrir el canal (el grabador toma la calidad nueva). */
+    private fun reabrir() {
+        if (modo != Modo.CANALES || player.mediaItemCount == 0 || apagado) return
+        Grabador.detener()
+        val sigue = player.playWhenReady
+        player.stop(); player.seekToDefaultPosition(); player.prepare(); player.playWhenReady = sigue
+    }
+
+    // ------------------------------------------------------------------ apagado automático y megas
+    private val dormir = Dormir { Datos.apagarMin(ctx) }
+    private var vecesRonda = 0
+    private val ronda = object : Runnable {
+        override fun run() {
+            if (!apagado && player.playWhenReady) when (dormir.paso(SystemClock.elapsedRealtime())) {
+                Dormir.Que.AVISAR -> ponerAviso("⏻ Se apaga en 1 minuto.\nToca la pantalla para seguir viendo")
+                Dormir.Que.APAGAR -> { Registro.anotar(ctx, "⏻ apagado automático"); cerrar() }
+                else -> {}
+            }
+            if (++vecesRonda % 3 == 0) guardarMegas()
+            main.postDelayed(this, 10_000)
+        }
+    }
+    private fun tocoAlgo() { if (dormir.tocar(SystemClock.elapsedRealtime())) ponerAviso("") }
+    private fun guardarMegas() {
+        val n = Megas.sacar()
+        if (n > 0) Datos.sumarMegas(ctx, n, try { ctx.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered } catch (e: Exception) { true })
+    }
+    private var conexion: androidx.lifecycle.LiveData<Int>? = null
+    private var hubo = false
+    /** Al apagar el carro (Android Auto se desconecta) se apaga la TV. */
+    private val alConectar = androidx.lifecycle.Observer<Int> { t ->
+        if (t != androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED) hubo = true
+        else if (hubo && !apagado) { hubo = false; Registro.anotar(ctx, "⏻ el carro se desconectó"); cerrar() }
+    }
+
     private fun olvidarPendientes() { main.removeCallbacks(reintento); main.removeCallbacks(saltar) }
 
     /** Un canal marcado "no responde" que ahora sí se ve deja de estar marcado. */
     private fun siVolvio() {
         val u = canalActual?.url ?: return
-        if (modo == Modo.CANALES && u in Datos.caidos(ctx)) Datos.quitarCaido(ctx, u)
+        if (modo == Modo.CANALES && (fuente == null || fuente?.url == u) && u in Datos.caidos(ctx)) Datos.quitarCaido(ctx, u)
     }
 
-    private fun maxAlto() = when (calidadMem) { "alta" -> 1080; "ahorro" -> 480; else -> 720 }
+    private fun maxAlto() = calidadAuto.alto(baseAlto())
 
     /** Se llama cuando ya está todo listo (guardado del avance y GPS). */
     fun arrancar() {
         main.postDelayed(guardadoPeriodico, 10_000)
+        dormir.tocar(SystemClock.elapsedRealtime())
+        main.postDelayed(ronda, 10_000)
+        try { conexion = androidx.car.app.connection.CarConnection(ctx).type.also { it.observeForever(alConectar) } } catch (e: Exception) {}
         iniciarGps()
     }
 
@@ -458,6 +534,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         modo = Modo.CANALES
         canalesLista = lista
         porUrl = lista.associateBy { it.url }
+        probadas.clear(); fuente = null; repuestosMem = null
         canalActual = lista[inicio]
         olvidarPendientes()
         probadosHls.clear(); errorSeguidos = 0
@@ -540,12 +617,14 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         if (n == 0) { empezar(); return }
         olvidarPendientes()
         errorSeguidos = 0; elegido = true
+        probadas.clear(); tocoAlgo()
         if (n > 1) player.seekToDefaultPosition((player.currentMediaItemIndex + d + n) % n)
         player.prepare(); player.play()
         if (n == 1) avisoBreve("Solo tienes 1 canal favorito.\nEn JTV del celular toca la ☆ de más canales")
     }
 
     fun pausaSigue() {
+        tocoAlgo()
         if (player.mediaItemCount == 0) { empezar(); return }
         if (player.playWhenReady) player.pause()
         else {
@@ -687,7 +766,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         main.removeCallbacks(aDirecto)
         pres = null; vd = null; vista = null; titulo = null; aviso = null
         capa = null; panel = null; panelLista = null; panelScroll = null; panelTitulo = null; raizVista = null
-        chipCanales = null; chipPelis = null; btnPausa = null; btnAnt = null; btnSig = null; lblAnt = null; lblSig = null
+        chipCanales = null; chipPelis = null; chipTikTok = null; btnPausa = null; btnAnt = null; btnSig = null; lblAnt = null; lblSig = null
         infoNombre = null; infoSub = null; infoTiempo = null; infoVivo = null; infoCalidad = null; barra = null; estrella = null
         filasLogo.clear(); filaMarcada = null; filasAccion.clear(); cursor = -1
         panelVisible = false
@@ -741,6 +820,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     private var panelTitulo: TextView? = null
     private var chipCanales: TextView? = null
     private var chipPelis: TextView? = null
+    private var chipTikTok: TextView? = null
     private var btnPausa: ImageView? = null
     private var btnAnt: ImageView? = null
     private var btnSig: ImageView? = null
@@ -772,11 +852,14 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     }
 
     // calidad máxima de la imagen (menos calidad = menos datos y menos cortes)
-    fun calidadTexto() = when (calidadMem) { "alta" -> "1080p"; "ahorro" -> "480p"; else -> "720p" }
+    fun calidadTexto() = "${maxAlto()}p" + if (calidadAuto.escalones > 0) " (sola)" else ""
 
     private fun aplicarCalidad() {
         calidadMem = Datos.calidad(ctx)
-        val (w, h) = when (calidadMem) { "alta" -> 1920 to 1080; "ahorro" -> 854 to 480; else -> 1280 to 720 }
+        ponerCalidad()
+    }
+    private fun ponerCalidad() {
+        val h = maxAlto(); val w = when (h) { 1080 -> 1920; 480 -> 854; else -> 1280 }
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setMaxVideoSize(w, h).build()
     }
 
@@ -784,7 +867,8 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         val sig = when (calidadMem) { "auto" -> "alta"; "alta" -> "ahorro"; else -> "auto" }
         Datos.setCalidad(ctx, sig)
         calidadMem = sig
-        aplicarCalidad()
+        calidadAuto.olvidar()
+        aplicarCalidad(); reabrir()
         ponerAviso(""); actualizarCapa()
         if (listaVisible && panelVista == "opciones") repintarLista()
     }
@@ -799,10 +883,18 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         if (arribaOscuro) intArrayOf(oscuro, 0x00000000) else intArrayOf(0x00000000, oscuro)
     )
 
+    /** Botones y letras más grandes (1,3 veces) para ver y tocar mejor. */
+    private var esc = 1f
+    fun cambiarTamanoBotones() {
+        Datos.setGrandes(ctx, !Datos.grandes(ctx))
+        val s = superficie ?: return
+        main.post { onSurfaceAvailable(SurfaceContainer(s, ancho, alto, dpiCarro)) }
+    }
+
     private fun chip(c: android.content.Context, txt: String, accion: () -> Unit) = TextView(c).apply {
         text = txt
         setTextColor(Color.WHITE)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f * esc)
         typeface = Jtv.textoFuerte(c)
         setPadding(dp(c, 14), dp(c, 7), dp(c, 14), dp(c, 7))
         setOnClickListener { accion(); tocado() }
@@ -812,7 +904,8 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     private class Boton(val vista: LinearLayout, val icono: ImageView?, val texto: TextView)
 
     private fun boton(c: android.content.Context, icono: Int, glifo: String, etiqueta: String,
-                      fondo: Int, tinte: Int, tam: Int, accion: () -> Unit): Boton {
+                      fondo: Int, tinte: Int, tam0: Int, accion: () -> Unit): Boton {
+        val tam = (tam0 * esc).toInt()
         val caja = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -844,7 +937,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         circulo.setOnClickListener { accion(); tocado() }
         val t = TextView(c).apply {
             text = etiqueta; setTextColor(Jtv.HIELO); gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f * esc)
             typeface = Jtv.textoFuerte(c)
             setShadowLayer(4f, 0f, 1f, Color.BLACK)
             setPadding(0, dp(c, 3), 0, 0)
@@ -861,13 +954,14 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
             setOnClickListener { accion(); tocado() }
             Jtv.vivo(this, 0.9f, Jtv.forma(c, 12f, 8f, intArrayOf(Color.WHITE)))
         }
-        caja.addView(TextView(c).apply { text = glifo; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f) })
-        val t = TextView(c).apply { text = etiqueta; setTextColor(GRIS); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f) }
+        caja.addView(TextView(c).apply { text = glifo; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f * esc) })
+        val t = TextView(c).apply { text = etiqueta; setTextColor(GRIS); gravity = Gravity.CENTER; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f * esc) }
         caja.addView(t)
         return caja to t
     }
 
     private fun armarCapa(c: android.content.Context, raiz: FrameLayout) {
+        esc = if (Datos.grandes(ctx)) 1.3f else 1f
         val cp = FrameLayout(c).apply {
             visibility = View.GONE
             setOnClickListener { ocultarPanel() }      // tocar la imagen (fuera de botones) esconde todo
@@ -884,16 +978,16 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         val cc = chip(c, "📺 Canales") { panelVista = "canales"; pintarPanel() }
         val cpel = chip(c, "🎬 Películas") { panelVista = if (carpetaSel.isNotEmpty() && modo == Modo.PELICULAS) "carpeta" else "pelis"; pintarPanel() }
         arriba.addView(cc); arriba.addView(cpel)
-        arriba.addView(chip(c, "🎵 TikTok") { abrirTikTok() })
+        arriba.addView(chip(c, "🎵 TikTok") { abrirTikTok() }.also { chipTikTok = it })
         // logo oficial de JTV al centro
         val centroLogo = FrameLayout(c)
         centroLogo.addView(Jtv.logo(c, 28), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(c, 28), Gravity.CENTER))
         arriba.addView(centroLogo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         arriba.addView(chip(c, "🎤 Voz") { buscarPorVoz() }.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); typeface = Jtv.titulo(c)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f * esc); typeface = Jtv.titulo(c)
             background = Jtv.forma(c, 14f, 10f, Jtv.MARCA)
         })
-        cp.addView(arriba, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 50), Gravity.TOP))
+        cp.addView(arriba, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, (50 * esc).toInt()), Gravity.TOP))
 
         // ---- lista en franja aparte, a la izquierda (no va encima del video)
         val pn = LinearLayout(c).apply {
@@ -1023,7 +1117,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         } else {
             val c = canalesLista.getOrNull(i)
             infoNombre?.text = c?.nombre ?: "Sin canal"
-            infoSub?.text = if (c != null) "${grupoDe(c)} · Canal ${i + 1} de ${canalesLista.size}" else "Toca ☰ Guía para elegir"
+            infoSub?.text = if (c != null) "${grupoDe(c)} · Canal ${i + 1} de ${canalesLista.size} · 📊 ${Megas.texto(Megas.deEstaVez())}" else "Toca ☰ Guía para elegir"
         }
         val dur = player.duration
         val pos = player.currentPosition
@@ -1118,11 +1212,11 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val img = ImageView(cx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; tag = c }
         caja.addView(img, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        f.addView(caja, LinearLayout.LayoutParams(dp(cx, 44), dp(cx, 44)))
+        f.addView(caja, LinearLayout.LayoutParams(dp(cx, (44 * esc).toInt()), dp(cx, (44 * esc).toInt())))
         val textos = LinearLayout(cx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(cx, 10), 0, 0, 0) }
         textos.addView(TextView(cx).apply {
             text = "$n. " + (if (fav) "★ " else "") + c.nombre
-            setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextColor(Color.WHITE); setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f * esc)
             typeface = if (marcada) Jtv.titulo(cx) else Jtv.texto(cx)
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END
         })
@@ -1175,7 +1269,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         val v = TextView(c).apply {
             text = if (sub.isEmpty()) texto else "$texto\n$sub"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f * esc)
             typeface = if (marcada) Jtv.titulo(c) else Jtv.texto(c)
             setPadding(dp(c, 14), dp(c, 12), dp(c, 12), dp(c, 12))
             if (marcada) background = Jtv.forma(c, 12f, 9f, intArrayOf(AZUL_SEL, Jtv.conAlfa(Jtv.INDIGO, 0.6f)), Jtv.ELECTRICO, 1.6f)
@@ -1266,6 +1360,14 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
                 val pasajero = Datos.modoPasajero(ctx)
                 fila(if (pasajero) "👥 Modo pasajero: ACTIVADO" else "👥 Modo pasajero: desactivado",
                     if (pasajero) "La imagen se ve con el carro en marcha" else "La imagen se tapa al avanzar") { cambiarModoPasajero(); pintarPanel() }
+                val min = Datos.apagarMin(ctx)
+                fila("⏻ Apagarse sola: " + (if (min == 0) "NUNCA" else "$min min"), "Si nadie toca nada en ese tiempo. Toca para cambiar") {
+                    Datos.setApagarMin(ctx, when (min) { 0 -> 30; 30 -> 60; else -> 0 }); pintarPanel()
+                }
+                val gr = Datos.grandes(ctx)
+                fila(if (gr) "🔎 Botones: GRANDES" else "🔎 Botones: normales", "Toca para cambiar el tamaño") { cambiarTamanoBotones() }
+                val g = Megas.resumen(Datos.megas(ctx), Megas.hoy())
+                fila("📊 Hoy: ${Megas.texto(g[0])} de tu plan", "WiFi hoy ${Megas.texto(g[1])} · Este mes: plan ${Megas.texto(g[2])}, WiFi ${Megas.texto(g[3])}") { guardarMegas(); pintarPanel() }
                 fila("📋 Menú completo") { ocultarPanel(); irA(PantallaMenu(ctx, this)) }
                 fila("🔧 Diagnóstico", diagnostico()) {}
             }
@@ -1564,7 +1666,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
 
     /** Se esconde sola a los 12 s sin tocar (si está en pausa se queda). */
     private val ocultarSolo = Runnable { if (player.isPlaying && !escuchando) ocultarPanel() else tocado() }
-    private fun tocado() { main.removeCallbacks(ocultarSolo); if (panelVisible) main.postDelayed(ocultarSolo, 12_000); tocarLista() }
+    private fun tocado() { tocoAlgo(); main.removeCallbacks(ocultarSolo); if (panelVisible) main.postDelayed(ocultarSolo, 12_000); tocarLista() }
 
     // ------------------------------------------------------------------ lista en franja aparte (izquierda)
     /** La lista de canales va en una franja a la izquierda; el video se corre a la derecha (no se tapa). */
@@ -1612,13 +1714,15 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         if (ancho <= 0 || alto <= 0) return
         val r = areaUsable()
         val pn = panel ?: return
-        val w = (r.width() * 0.34f).toInt().coerceAtLeast(dp(pn.context, 230)).coerceAtMost((r.width() * 0.5f).toInt())
+        val w = (r.width() * if (esc > 1f) 0.42f else 0.34f).toInt().coerceAtLeast(dp(pn.context, 230)).coerceAtMost((r.width() * 0.5f).toInt())
         (pn.layoutParams as FrameLayout.LayoutParams).let { lp ->
             lp.width = w
             lp.setMargins(r.left, r.top, 0, maxOf(0, alto - r.bottom))
             pn.layoutParams = lp
         }
         val izq = if (listaVisible) r.left + w else 0
+        aviso?.translationX = izq / 2f                    // el aviso va al centro del video, no debajo de la lista
+        chipTikTok?.visibility = if (listaVisible && r.width() - w < dp(pn.context, 560)) View.GONE else View.VISIBLE     // que Voz no salga cortado
         vista?.let { v ->
             val lp = v.layoutParams as FrameLayout.LayoutParams
             lp.setMargins(izq, 0, 0, 0)
@@ -1747,6 +1851,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
         guardarAvance(true)
         if (enWeb) cerrarTikTok()
         detenerVoz()
+        guardarMegas()
         olvidarPendientes()             // un reintento pendiente volvía a prender el canal
         main.removeCallbacks(quitarAvisoBreve)
         apagado = true
@@ -1763,6 +1868,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     fun prender() {
         if (!apagado) return
         apagado = false
+        dormir.tocar(SystemClock.elapsedRealtime())
         ponerAviso("")
         empezar()
     }
@@ -1865,6 +1971,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     // toques en la pantalla del carro
     override fun onClick(x: Float, y: Float) {
         if (apagado) { prender(); return }
+        tocoAlgo()
         if (!enWeb && (capa == null || !panelVisible)) { mostrarPanel(); return }
         val raiz = raizVista ?: return
         val t = SystemClock.uptimeMillis()
@@ -2009,6 +2116,8 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
 
     fun liberar() {
         guardarAvance(true)
+        guardarMegas()
+        try { conexion?.removeObserver(alConectar) } catch (e: Exception) {}
         main.removeCallbacksAndMessages(null)
         try { ctx.getSystemService(LocationManager::class.java).removeUpdates(gps) } catch (e: Exception) {}
         detenerVoz()
