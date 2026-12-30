@@ -211,6 +211,7 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     // canales por dirección (para saber qué canal pide el reproductor, aunque cambie solo)
     @Volatile private var porUrl: Map<String, Canal> = emptyMap()
     @Volatile private var calidadMem: String = "auto"
+    private val calidadAuto = CalidadAuto()        // va antes de init: ahí ya se usa
 
     init {
         val http = DefaultHttpDataSource.Factory()
@@ -423,7 +424,6 @@ class VideoCarro(val ctx: CarContext) : SurfaceCallback {
     }
 
     // ------------------------------------------------------------------ calidad automática
-    private val calidadAuto = CalidadAuto()
     private var ultimoSalto = 0L
     private fun baseAlto() = when (calidadMem) { "alta" -> 1080; "ahorro" -> 480; else -> 720 }
     private fun revisarLentitud() {
