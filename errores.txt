@@ -1,0 +1,154 @@
+VideoCarroTest > seApagaSolaSiNadieToca FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > dibujo FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > apagarApagaDeVerdad FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > megasPorDiaYMes FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > apagarYBotones FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > alAbrirSiBuscaUnoQueSirva FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > losBotonesRevivenDespuesDeUnCanalCaido FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > siEcuavisaCaePruebaOtraDireccion FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > unSoloFavorito FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > siJtvNoContestaNoSePierdeLaLista FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > losFavoritosCaidosNoSeEsconden FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+VideoCarroTest > elCanalEscogidoNoSaltaAOtro FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+--
+> Task :video:testReleaseUnitTest FAILED
+
+14 tests completed, 12 failed
+Finished generating test XML results (0.013 secs) into: /home/runner/work/tv-jat/tv-jat/android/video/build/test-results/testReleaseUnitTest
+--
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':video:testReleaseUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/tv-jat/tv-jat/android/video/build/reports/tests/testReleaseUnitTest/index.html
+
+--
+BUILD FAILED in 47s
+27 actionable tasks: 27 executed
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+        at ec.jat.tv.VideoCarro.aplicarCalidad(AutoVideoService.kt:858)
+        at ec.jat.tv.VideoCarro.<init>(AutoVideoService.kt:244)
+        at ec.jat.tv.VideoCarroTest.armar(VideoCarroTest.kt:66)
+        at ec.jat.tv.VideoCarroTest.armar$default(VideoCarroTest.kt:58)
+        at ec.jat.tv.VideoCarroTest.losFavoritosCaidosNoSeEsconden(VideoCarroTest.kt:77)
+
+VideoCarroTest > elCanalEscogidoNoSaltaAOtro STANDARD_ERROR
+    android.os.ServiceManager$ServiceNotFoundException: No service published for: media_metrics
+    	at android.os.ServiceManager.getServiceOrThrow(ServiceManager.java:166)
+    	at android.app.SystemServiceRegistry$129.createService(SystemServiceRegistry.java:1481)
+    	at android.app.SystemServiceRegistry$129.createService(SystemServiceRegistry.java:1476)
+    	at android.app.SystemServiceRegistry$CachedServiceFetcher.getService(SystemServiceRegistry.java:1913)
+    	at android.app.SystemServiceRegistry.getSystemService(SystemServiceRegistry.java:1590)
+    	at android.app.ContextImpl.getSystemService(ContextImpl.java:2120)
+    	at jdk.internal.reflect.GeneratedMethodAccessor3.invoke(Unknown Source)
+    	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+    	at org.robolectric.shadows.ShadowContextImpl$_ContextImpl_$$Reflector5.getSystemService(Unknown Source)
+    	at org.robolectric.shadows.ShadowContextImpl.getSystemService(ShadowContextImpl.java:84)
+    	at android.app.ContextImpl.getSystemService(ContextImpl.java)
+    	at android.content.ContextWrapper.getSystemService(ContextWrapper.java:900)
+    	at androidx.media3.exoplayer.analytics.MediaMetricsListener.create(MediaMetricsListener.java:104)
+    	at androidx.media3.exoplayer.ExoPlayerImpl$Api31.registerMediaMetricsListener(ExoPlayerImpl.java:3406)
+    	at androidx.media3.exoplayer.ExoPlayerImpl.<init>(ExoPlayerImpl.java:354)
+    	at androidx.media3.exoplayer.ExoPlayer$Builder.build(ExoPlayer.java:1353)
+    	at ec.jat.tv.VideoCarro.<init>(AutoVideoService.kt:242)
+    	at ec.jat.tv.VideoCarroTest.armar(VideoCarroTest.kt:66)
+    	at ec.jat.tv.VideoCarroTest.armar$default(VideoCarroTest.kt:58)
+    	at ec.jat.tv.VideoCarroTest.elCanalEscogidoNoSaltaAOtro(VideoCarroTest.kt:94)
+    	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+    	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+    	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+    	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+    	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+    	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+    	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+    	at org.junit.internal.runners.statements.RunAfters.evaluate(RunAfters.java:27)
+    	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+    	at org.robolectric.RobolectricTestRunner$HelperTestRunner$1.evaluate(RobolectricTestRunner.java:489)
+    	at org.robolectric.internal.SandboxTestRunner$2.lambda$evaluate$2(SandboxTestRunner.java:291)
+    	at org.robolectric.internal.bytecode.Sandbox.lambda$runOnMainThread$0(Sandbox.java:104)
+    	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+    	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+    	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+    	at java.base/java.lang.Thread.run(Thread.java:840)
+
+VideoCarroTest > elCanalEscogidoNoSaltaAOtro FAILED
+    java.lang.NullPointerException: Cannot invoke "ec.jat.tv.CalidadAuto.alto(int)" because "this.calidadAuto" is null
+        at ec.jat.tv.VideoCarro.maxAlto(AutoVideoService.kt:478)
+        at ec.jat.tv.VideoCarro.ponerCalidad(AutoVideoService.kt:861)
+        at ec.jat.tv.VideoCarro.aplicarCalidad(AutoVideoService.kt:858)
+        at ec.jat.tv.VideoCarro.<init>(AutoVideoService.kt:244)
+        at ec.jat.tv.VideoCarroTest.armar(VideoCarroTest.kt:66)
+        at ec.jat.tv.VideoCarroTest.armar$default(VideoCarroTest.kt:58)
+        at ec.jat.tv.VideoCarroTest.elCanalEscogidoNoSaltaAOtro(VideoCarroTest.kt:94)
+
+Gradle Test Executor 1 finished executing tests.
+
+> Task :video:testReleaseUnitTest FAILED
+
+14 tests completed, 12 failed
+Finished generating test XML results (0.013 secs) into: /home/runner/work/tv-jat/tv-jat/android/video/build/test-results/testReleaseUnitTest
+Generating HTML test report...
+Finished generating test html results (0.021 secs) into: /home/runner/work/tv-jat/tv-jat/android/video/build/reports/tests/testReleaseUnitTest
+AAPT2 aapt2-8.7.3-12006047-linux Daemon #0: shutdown
+AAPT2 aapt2-8.7.3-12006047-linux Daemon #1: shutdown
+AAPT2 aapt2-8.7.3-12006047-linux Daemon #2: shutdown
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798634167954.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':video:testReleaseUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/tv-jat/tv-jat/android/video/build/reports/tests/testReleaseUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 47s
+27 actionable tasks: 27 executed
